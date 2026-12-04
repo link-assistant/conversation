@@ -1,5 +1,5 @@
 ---
-'@link-foundation/example-package-name': patch
+'@link-assistant/conversation': patch
 ---
 
 Harden CI verdicts, Docker manifest publication, timeout cleanup, broken-link

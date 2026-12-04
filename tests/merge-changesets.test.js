@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdtempSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -23,18 +24,14 @@ const canRunCliFixtures =
   typeof process !== 'undefined' &&
   process.execPath;
 
-function createFixture() {
+function createFixture(
+  packageInfo = { name: 'fixture-package', version: '1.0.0' }
+) {
   const root = mkdtempSync(path.join(tmpdir(), 'merge-changesets-'));
   const changesetDir = path.join(root, '.changeset');
 
   mkdirSync(changesetDir, { recursive: true });
-  writeFileSync(
-    path.join(root, 'package.json'),
-    JSON.stringify({
-      name: 'fixture-package',
-      version: '1.0.0',
-    })
-  );
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify(packageInfo));
 
   return { changesetDir, root };
 }
@@ -53,6 +50,55 @@ function runMergeChangesets(root, extraEnv = {}) {
 
 describe('merge-changesets.mjs', () => {
   if (canRunCliFixtures) {
+    it('merges every pending repository changeset without losing release notes', () => {
+      const packageInfo = JSON.parse(
+        readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+      );
+      const pendingDir = fileURLToPath(
+        new URL('../.changeset/', import.meta.url)
+      );
+      const { changesetDir, root } = createFixture(packageInfo);
+
+      try {
+        const descriptions = [];
+        const bumpTypes = [];
+        for (const file of readdirSync(pendingDir)) {
+          if (!file.endsWith('.md') || file === 'README.md') {
+            continue;
+          }
+          const content = readFileSync(path.join(pendingDir, file), 'utf8');
+          writeChangeset(changesetDir, file, content);
+          const [, header, description] = content.match(
+            /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/
+          );
+          descriptions.push(description.trim());
+          bumpTypes.push(header.match(/: (major|minor|patch)\s*$/)[1]);
+        }
+
+        const result = runMergeChangesets(root);
+        expect(result.status).toBe(0);
+        const mergedFiles = readdirSync(changesetDir);
+        if (descriptions.length === 0) {
+          expect(mergedFiles.length).toBe(0);
+          return;
+        }
+        expect(mergedFiles.length).toBe(1);
+        const merged = readFileSync(
+          path.join(changesetDir, mergedFiles[0]),
+          'utf8'
+        );
+        const highestBump = ['major', 'minor', 'patch'].find((type) =>
+          bumpTypes.includes(type)
+        );
+        expect(merged).toContain(`'${packageInfo.name}': ${highestBump}`);
+        for (const description of descriptions) {
+          expect(merged).toContain(description);
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
     it('fails without merging when any changeset has an unparseable bump type', () => {
       const { changesetDir, root } = createFixture();
 
