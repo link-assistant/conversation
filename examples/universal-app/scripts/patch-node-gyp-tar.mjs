@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// tar 8 consumes an async iterable rather than returning a writable stream.
+// tar 8 consumes an async iterable through its input option.
 // Keep node-gyp's pipeline (including checksum and error handling), and pass
 // its final async iterable to tar. Remove this patch and the node-gyp pin when
 // upstream supports tar 8: https://github.com/nodejs/node-gyp/blob/main/lib/install.js
