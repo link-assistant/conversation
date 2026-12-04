@@ -12,9 +12,29 @@ Capacitor mobile projects.
 
 ## Local Setup
 
+Use Node.js 22 or newer (CI uses Node.js 24).
+
 ```bash
 npm install --prefix examples/universal-app
 ```
+
+Archive tooling uses a `tar` 8 override to clear the security advisories in
+older versions. The install hook adapts the pinned `node-gyp` 12.4.0 header
+download pipeline to tar's async input API, retaining checksum validation and
+stream error handling. It fails if the expected installer changes. Remove the
+patch and pin when upstream supports tar 8; an unadapted override breaks native
+addon builds. Installs with `--ignore-scripts` must run `npm --prefix
+examples/universal-app run postinstall` before using the build tools.
+
+Run the offline archive regression checks with:
+
+```bash
+npm --prefix examples/universal-app run test:archives
+```
+
+These exercise native header downloads (including checksum and archive errors),
+Capacitor template extraction, and Electron tool extraction. CI runs them on
+each desktop platform before packaging.
 
 ## Web
 

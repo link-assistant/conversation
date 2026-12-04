@@ -305,7 +305,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        # macos-latest uses ARM runners, which failed to acquire a runner
+        # in run 47415294891. Keep every runtime on macOS using the Intel pool.
+        os: [ubuntu-24.04, macos-15-intel, windows-latest]
         runtime: [node, bun, deno]
     steps:
       - uses: actions/checkout@v6

@@ -236,10 +236,35 @@ The release workflow uses [Changesets](https://github.com/changesets/changesets)
 > create a package that does not exist yet (the first publish fails with
 > `E404`, because a trusted publisher can only be configured for an existing
 > package). To bootstrap, add a repository secret named `NPM_TOKEN` (a
-> granular/automation token with publish access). The release workflow passes
-> it as `NODE_AUTH_TOKEN` automatically. Once the package exists and OIDC
-> trusted publishing is configured on npmjs.com, the token becomes optional and
-> can be removed.
+> granular token with publish access to `@link-assistant/conversation` and
+> **bypass 2FA** enabled). The release workflow passes it as `NODE_AUTH_TOKEN`
+> automatically. Preflight reports a missing bootstrap token as a warning on
+> pull requests and fails releases on `main` with setup instructions.
+
+To bootstrap the npm release (requires an npm package owner):
+
+1. Add the granular token as the repository's `NPM_TOKEN` Actions secret.
+2. Merge the changeset correction, then let the push to `main` release it. If
+   that release failed before the secret was added, rerun its failed jobs from
+   Actions. Rerunning the older malformed-changeset run uses its original code;
+   rerun the release for the corrected commit instead.
+3. Verify the published version with
+   `npm view @link-assistant/conversation version`.
+4. From an authenticated npm owner session with a current npm CLI, register
+   the trusted publisher:
+
+   ```bash
+   npm trust github @link-assistant/conversation --file release.yml --repo link-assistant/conversation --allow-publish -y
+   ```
+
+5. Verify the relationship with `npm trust list @link-assistant/conversation`,
+   then delete the `NPM_TOKEN` repository secret and revoke the bootstrap token.
+   Subsequent releases use OIDC trusted publishing.
+
+The pending changesets select the next release version, so the first published
+version may be newer than the current `package.json` version. A successful
+metadata probe confirms the package exists; it cannot verify that an npm
+owner has registered the correct trusted publisher.
 
 #### Manual Releases
 
