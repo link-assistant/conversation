@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'test-anywhere';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -30,12 +30,17 @@ function getJobBlock(workflow, jobName) {
 
 const OIDC_URL = 'https://token.actions.githubusercontent.com';
 
-function makeFixtures({ whoamiStatus = 200, postStatus = 202 } = {}) {
+function makeFixtures({
+  whoamiStatus = 200,
+  postStatus = 202,
+  packageStatus = 200,
+} = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'preflight-fixtures-'));
   writeFileSync(join(dir, 'whoami_status'), String(whoamiStatus));
   writeFileSync(join(dir, 'whoami.json'), '{"username":"stub-user"}');
   writeFileSync(join(dir, 'token.json'), '{"token":"stub-registry-token"}');
   writeFileSync(join(dir, 'post_status'), String(postStatus));
+  writeFileSync(join(dir, 'package_status'), String(packageStatus));
   return dir;
 }
 
@@ -48,6 +53,13 @@ function runPreflight(env, fixtureDir) {
         // (notably node, which the script uses for JSON parsing) stays real.
         PATH: `${STUB_DIR}:${process.env.PATH}`,
         PREFLIGHT_FIXTURE_DIR: fixtureDir,
+        ACTIONS_ID_TOKEN_REQUEST_URL: '',
+        NPM_TOKEN: '',
+        NPM_REGISTRY: 'https://registry.npmjs.org',
+        DOCKERHUB_IMAGE: '',
+        DOCKERHUB_USERNAME: '',
+        DOCKERHUB_TOKEN: '',
+        GITHUB_STEP_SUMMARY: '',
         ...env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -58,7 +70,10 @@ function runPreflight(env, fixtureDir) {
       stdout += chunk;
     });
     child.on('error', reject);
-    child.on('close', (code) => resolve({ code, stdout }));
+    child.on('close', (code) => {
+      rmSync(fixtureDir, { recursive: true, force: true });
+      resolve({ code, stdout });
+    });
   });
 }
 
@@ -142,7 +157,7 @@ describe('release-preflight probe behaviour (offline, curl stub)', () => {
     return;
   }
 
-  it('passes in release mode when OIDC publishing is available', async () => {
+  it('passes in release mode when the package exists and OIDC is available', async () => {
     const fixtures = makeFixtures();
     const { code, stdout } = await runPreflight(
       { PREFLIGHT_MODE: 'release', ACTIONS_ID_TOKEN_REQUEST_URL: OIDC_URL },
@@ -152,6 +167,61 @@ describe('release-preflight probe behaviour (offline, curl stub)', () => {
     expect(code).toBe(0);
     expect(stdout).toContain('npm OIDC trusted publishing is available');
   });
+
+  for (const mode of ['release', 'report']) {
+    it(`requires a bootstrap token for a missing package in ${mode} mode`, async () => {
+      const fixtures = makeFixtures({ packageStatus: 404 });
+      const { code, stdout } = await runPreflight(
+        { PREFLIGHT_MODE: mode, ACTIONS_ID_TOKEN_REQUEST_URL: OIDC_URL },
+        fixtures
+      );
+
+      expect(code).toBe(mode === 'release' ? 1 : 0);
+      expect(stdout).toContain(
+        mode === 'release' ? '::error::' : '::warning::'
+      );
+      expect(stdout).toContain('OIDC cannot create it');
+      expect(stdout).toContain('NPM_TOKEN');
+      expect(stdout).toContain('bypass 2FA');
+      expect(stdout).not.toContain('PASS:');
+    });
+  }
+
+  it('accepts a bootstrap token for the first publish', async () => {
+    const fixtures = makeFixtures({ packageStatus: 404 });
+    const { code, stdout } = await runPreflight(
+      {
+        PREFLIGHT_MODE: 'release',
+        ACTIONS_ID_TOKEN_REQUEST_URL: OIDC_URL,
+        NPM_TOKEN: 'stub-bootstrap-token',
+      },
+      fixtures
+    );
+
+    expect(code).toBe(0);
+    expect(stdout).toContain('npm accepted NPM_TOKEN');
+  });
+
+  for (const packageStatus of ['000', 429, 503]) {
+    it(`does not verify OIDC publishing when the registry returns ${packageStatus}`, async () => {
+      const fixtures = makeFixtures({ packageStatus });
+      const { code, stdout } = await runPreflight(
+        { PREFLIGHT_MODE: 'release', ACTIONS_ID_TOKEN_REQUEST_URL: OIDC_URL },
+        fixtures
+      );
+
+      expect(code).toBe(1);
+      expect(stdout).toContain('UNKNOWN:');
+      expect(stdout).toContain('verified nothing');
+      expect(stdout).not.toContain('OIDC cannot create it');
+    });
+  }
+});
+
+describe('release-preflight credential probes (offline, curl stub)', () => {
+  if (typeof Deno !== 'undefined') {
+    return;
+  }
 
   it('fails in release mode when there is nothing to publish with', async () => {
     const fixtures = makeFixtures();

@@ -73,6 +73,35 @@ node_read() {
   node -e "$1" 2>/dev/null
 }
 
+# An OIDC token request URL only proves the runner can request an identity.
+# npm cannot register a trusted publisher until the package already exists.
+check_npm_oidc() {
+  local metadata_url response status
+  metadata_url=$(node --input-type=module -e '
+    import { readPackageInfo } from "./scripts/package-info.mjs";
+    import { buildPackageMetadataUrl } from "./scripts/npm-registry.mjs";
+    process.stdout.write(buildPackageMetadataUrl(readPackageInfo().name, process.argv[1]));
+  ' "$NPM_REGISTRY" 2>/dev/null)
+  if [ -z "$metadata_url" ]; then
+    bad 'npm package metadata URL could not be read from package.json'
+    return 0
+  fi
+
+  response=$(http "$metadata_url")
+  status="${response##*"$NEWLINE"}"
+  case "$status" in
+    200)
+      ok 'npm package exists and OIDC token requests are available; the trusted publisher must be configured for release.yml'
+      ;;
+    404)
+      bad 'npm package does not exist (404); OIDC cannot create it. Add a granular NPM_TOKEN repository secret with publish access and bypass 2FA for the first publish; then configure release.yml as the trusted publisher and delete NPM_TOKEN (see README.md)'
+      ;;
+    *)
+      unknown "npm package metadata probe returned ${status:-no status}; package existence and the OIDC publish path could not be checked"
+      ;;
+  esac
+}
+
 check_npm() {
   local oidc_url="${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
   local token="${NPM_TOKEN:-}"
@@ -80,14 +109,14 @@ check_npm() {
   printf 'npm:\n'
 
   if [ -n "$oidc_url" ]; then
-    ok 'npm OIDC trusted publishing is available (ACTIONS_ID_TOKEN_REQUEST_URL is set)'
+    printf '  INFO: npm OIDC trusted publishing is available (ACTIONS_ID_TOKEN_REQUEST_URL is set)\n'
   else
     unknown 'npm OIDC trusted publishing is not available (ACTIONS_ID_TOKEN_REQUEST_URL is not set; the job needs id-token: write)'
   fi
 
   if [ -z "$token" ]; then
     if [ -n "$oidc_url" ]; then
-      printf '  SKIP: NPM_TOKEN is not set; OIDC trusted publishing is the publish path (NPM_TOKEN is the documented bootstrap fallback, issue #77)\n'
+      check_npm_oidc
     else
       bad 'npm has no publish path: ACTIONS_ID_TOKEN_REQUEST_URL is not set and NPM_TOKEN is not set'
     fi
