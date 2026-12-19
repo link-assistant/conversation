@@ -90,6 +90,7 @@ jobs:
           .github/workflows/workflows.yml
           .github/workflows/example-app.yml
           .github/workflows/conversation.yml
+          .github/workflows/rerun-unacquired.yml
 
   zizmor:
     name: zizmor

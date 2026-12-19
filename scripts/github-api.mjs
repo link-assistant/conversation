@@ -120,7 +120,7 @@ export function githubApi({
         accept: 'application/vnd.github+json',
         authorization: `Bearer ${token}`,
         'content-type': 'application/json',
-        'user-agent': 'js-ai-driven-development-pipeline-template',
+        'user-agent': 'link-assistant-conversation',
         'x-github-api-version': '2022-11-28',
       },
       body: body === undefined ? undefined : JSON.stringify(body),

@@ -16,6 +16,7 @@ const workflowNames = [
   'workflows.yml',
   'example-app.yml',
   'conversation.yml',
+  'rerun-unacquired.yml',
 ];
 const gatedWorkflows = Object.fromEntries(
   workflowNames.map((name) => [
