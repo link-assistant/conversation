@@ -1,0 +1,36 @@
+{
+  "info": { "id": "ses_one", "title": "移行", "parentID": "ses_parent" },
+  "messages": [
+    {
+      "id": "u",
+      "type": "user",
+      "text": "review <a> & \"b\"\nplease",
+      "files": [{ "mime": "image/png", "url": "data:image/png;base64,AA==" }]
+    },
+    { "type": "usage", "tokens": 7, "separators": "a\u0085b\u2028c\u2029d" },
+    {
+      "id": "a",
+      "parentID": "u",
+      "type": "assistant",
+      "content": [
+        { "type": "text", "text": "first answer" },
+        {
+          "type": "tool",
+          "id": "c1",
+          "name": "read",
+          "state": {
+            "input": { "file": "a" },
+            "content": [{ "type": "text", "text": "ok" }]
+          }
+        },
+        { "type": "reasoning", "text": "provider private data" }
+      ]
+    },
+    {
+      "id": "b",
+      "parentID": "u",
+      "type": "assistant",
+      "content": [{ "type": "text", "text": "alternate" }]
+    }
+  ]
+}

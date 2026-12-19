@@ -1,5 +1,8 @@
+import { sources, importSession, recordIds } from './sessions.js';
 import { decode, encode } from 'lino-objects-codec';
 import { TextDecoder, TextEncoder } from 'node:util';
+
+export { decodeXml, decodeYaml, encodeXml, encodeYaml } from './interchange.js';
 
 const SCHEMA = 'link-assistant-conversation/v1';
 const MAGIC = 'LACB0001';
@@ -221,7 +224,7 @@ export function appendMessage(graph, { id, role, content, parentId } = {}) {
     throw new Error(`Unsupported message role: ${role}`);
   }
   const node = {
-    id: id ?? `record:${graph.nodes.length}`,
+    id: id ?? recordIds(graph)(),
     type: 'message',
     role,
     content: contentBlocks(content),
@@ -344,13 +347,14 @@ function conversationId(parsed, format) {
 function importRecords(graph, parsed, format) {
   const nativeIds = new Map();
   const pendingParents = [];
+  const nextId = recordIds(graph);
   let previousCodexMessage;
   let previousRecord;
   for (const original of parsed) {
     const normalized =
       format === 'codex' ? codexMessage(original) : claudeMessage(original);
     const node = {
-      id: `record:${graph.nodes.length}`,
+      id: nextId(),
       type: normalized ? 'message' : 'event',
       ...(normalized ?? {}),
       nativeFormat: format,
@@ -393,6 +397,9 @@ function importRecords(graph, parsed, format) {
 }
 
 export function importJsonl(text, format) {
+  if (sources.includes(format)) {
+    return importSession(text, format, parseJsonl);
+  }
   if (!['codex', 'claude'].includes(format)) {
     throw new Error(`Unsupported source format: ${format}`);
   }
@@ -538,7 +545,46 @@ function exportRecords(graph, ordered, format, sessionId) {
   return output;
 }
 
+export function exportSession(graph) {
+  const [metadata, ...messages] = records(graph);
+  const source = root(graph);
+  if (
+    source.original?.container !== 'messages' ||
+    !isObject(metadata?.original) ||
+    metadata.nativeFormat !== source.sourceFormat
+  ) {
+    throw new Error('Expected a session imported from a messages container');
+  }
+  const rows = messages.map((node) => {
+    if (!isObject(node.original) || node.nativeFormat !== source.sourceFormat) {
+      throw new Error(
+        'Cannot restore a session with synthetic or mixed records'
+      );
+    }
+    return node.original;
+  });
+  return `${JSON.stringify({ ...metadata.original, messages: rows })}\n`;
+}
+
 export function exportJsonl(graph, format) {
+  if (sources.includes(format) || format === 'original') {
+    return records(graph)
+      .map((node) => {
+        if (format !== 'original' && node.nativeFormat !== format) {
+          throw new Error(
+            'Use portable replay to continue with a different agent'
+          );
+        }
+        if (!node.original && node.nativeFormat === 'gemini') {
+          return '';
+        }
+        if (!node.original) {
+          throw new Error('Missing original record');
+        }
+        return `${JSON.stringify(node.original)}\n`;
+      })
+      .join('');
+  }
   if (!['codex', 'claude'].includes(format)) {
     throw new Error(`Unsupported target format: ${format}`);
   }
@@ -648,3 +694,6 @@ export function decodeBinary(input) {
   validateConversation(graph);
   return graph;
 }
+
+export { importStore } from './stores.js';
+export { replay, ontology } from './continuation.js';

@@ -1,4 +1,12 @@
-export type AgentFormat = 'codex' | 'claude';
+export type AgentFormat =
+  | 'codex'
+  | 'claude'
+  | 'agent'
+  | 'opencode'
+  | 'gemini'
+  | 'qwen'
+  | 'antigravity'
+  | 'agy';
 export type Relation = 'contains' | 'precedes' | 'reply_to';
 export type Role = 'system' | 'developer' | 'user' | 'assistant' | 'tool';
 
@@ -56,9 +64,21 @@ export declare function importJsonl(
 ): Conversation;
 export declare function exportJsonl(
   graph: Conversation,
-  format: AgentFormat
+  format: AgentFormat | 'original'
 ): string;
 export declare function encodeLino(graph: Conversation): string;
 export declare function decodeLino(text: string): Conversation;
 export declare function encodeBinary(graph: Conversation): Uint8Array;
 export declare function decodeBinary(bytes: Uint8Array): Conversation;
+export declare function encodeYaml(graph: Conversation): string;
+export declare function decodeYaml(text: string): Conversation;
+export declare function encodeXml(graph: Conversation): string;
+export declare function decodeXml(text: string): Conversation;
+export declare function importStore(
+  path: string,
+  format: 'opencode' | 'agent',
+  sessionId?: string
+): Conversation;
+export declare function replay(graph: Conversation, until?: string): string;
+export declare function ontology(graph: Conversation): string;
+export declare function exportSession(graph: Conversation): string;
