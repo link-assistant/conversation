@@ -134,6 +134,9 @@ describe('universal React example app', () => {
       'git commit -m "chore(preview): regenerate example-app preview images [skip ci]"'
     );
 
+    expect(workflow).toContain("PREVIEW_DEPS_INSTALLED: 'true'");
+    expect(script).toContain("process.env.PREVIEW_DEPS_INSTALLED !== 'true'");
+    expect(script).not.toContain("runNpm(['install'");
     expect(script).toContain("from 'browser-commander'");
     expect(script).toContain("from 'playwright'");
     expect(script).toContain('docs/screenshots/example-app');

@@ -111,17 +111,10 @@ function runNpm(args, cwd) {
 }
 
 async function ensureExampleAppBuild() {
-  // The example app keeps its own lockfile under examples/universal-app so a
-  // top-level `npm ci` does not install vite/react. Make sure it is present
-  // before invoking `vite build`.
-  const distHasIndex = await stat(
-    path.resolve(exampleAppDistDir, 'index.html')
-  ).catch(() => null);
-  if (!distHasIndex) {
-    await runNpm(['ci'], exampleAppRoot).catch(async () => {
-      // `npm ci` requires package-lock.json to match. Fall back to install.
-      await runNpm(['install', '--no-audit', '--no-fund'], exampleAppRoot);
-    });
+  // CI has already installed the app under its own step budget. A local
+  // build must also honor the lock and surface a failed install.
+  if (process.env.PREVIEW_DEPS_INSTALLED !== 'true') {
+    await runNpm(['ci', '--no-audit', '--no-fund'], exampleAppRoot);
   }
   await runNpm(['run', 'build'], exampleAppRoot);
 }
