@@ -1,15 +1,15 @@
 # Conversation
 
-Portable linked archives for AI agent conversations. The first version provides
-JavaScript and Rust libraries and CLIs, and adapters for Codex CLI and Claude
-Code JSONL sessions.
+Archive conversations from Codex, Claude Code, OpenCode, Agent, Gemini, Qwen
+and Antigravity with the JavaScript or Rust CLI. Review a branch and carry its
+history to a fresh session in another tool.
 
 The archive is a graph: a conversation node links to records with `contains`,
 records link to their successor with `precedes`, and messages can link to their
 parent with `reply_to`. Each imported source record is kept in full, while
 normalized roles and content blocks make cross-tool conversion possible. The
-same graph can be saved as JSON, readable Links Notation, or a portable binary
-link file. See [the format specification](docs/CONVERSATION-FORMAT.md).
+same graph can be saved as JSON, YAML, XML, readable Links Notation, or a
+portable binary link file. See [the format specification](docs/CONVERSATION-FORMAT.md).
 
 ## Conversation quick start
 
@@ -23,9 +23,23 @@ node bin/conversation.js export claude archive.lino claude-session.jsonl
 cargo run --manifest-path rust/Cargo.toml -- import claude session.jsonl archive.bin
 ```
 
-The CLI also accepts `.json` archives. Add `--force` to replace an existing
-output file. `convert <source> <target> <input.jsonl> <output.jsonl>` performs
-an import and export in one command. Source and target are `codex` or `claude`.
+Try the shared OpenCode export from this repository. The two replies fork
+from the same user message. Select one reply by its graph ID.
+
+```bash
+node bin/conversation.js import opencode rust/tests/fixtures/opencode.json task.yaml
+node bin/conversation.js transcode task.yaml task.xml
+node bin/conversation.js replay task.xml --until record:4
+node bin/conversation.js export session task.xml restored.json
+node bin/conversation.js ontology task.xml
+```
+
+Add `--force` to replace an output file. `convert <source> <target> <input> <output.jsonl>`
+combines import and JSONL export. Use `original` for the retained records,
+`codex` or `claude` for translated JSONL, and `replay` for a fresh session.
+Read the [continuation contract](docs/CONVERSATION-FORMAT.md#portable-continuation)
+before sharing history. Only [store imports](docs/CONVERSATION-FORMAT.md#offline-stores)
+require Python 3.9+ with SQLite.
 
 JavaScript API:
 
