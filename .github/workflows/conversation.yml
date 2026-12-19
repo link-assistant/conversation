@@ -32,9 +32,6 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - uses: ./.github/actions/root-cache
-        id: root-cache
-
       - name: Install JavaScript dependencies
         run: npm ci
 
@@ -88,6 +85,7 @@ jobs:
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       id-token: write
@@ -104,6 +102,16 @@ jobs:
       - name: Check whether this crate version is on crates.io
         id: check
         run: node scripts/crates-io-release.mjs check
+
+      - name: Install Cargo audit before publishing
+        if: steps.check.outputs.should_publish == 'true'
+        uses: taiki-e/install-action@25f51f6b1bf4e18876107cece836f4f77ac17c8c # v2.90.7
+        with:
+          tool: cargo-audit@0.23.0
+
+      - name: Verify the release lock against current advisories
+        if: steps.check.outputs.should_publish == 'true'
+        run: cargo audit --file rust/Cargo.lock --deny warnings
 
       - name: Select crates.io credential
         id: credential

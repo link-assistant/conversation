@@ -59,7 +59,9 @@ jobs:
       #   docker inspect --format='{{index .RepoDigests 0}}' rhysd/actionlint:<tag>
       - uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # v1.7.12
         with:
-          args: -color
+          # Only the queue key is missing from actionlint 1.7.12. Workflow
+          # regression tests validate its value and cancellation policy.
+          args: -color -ignore "unexpected key .queue. for .concurrency. section"
 
   # The terminal status job of release.yml keys branch protection; its
   # needs list is hand-maintained, so a job left out of it could fail while

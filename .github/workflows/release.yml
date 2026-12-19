@@ -112,7 +112,7 @@ jobs:
       - name: Check tracked JavaScript syntax
         run: bash scripts/check-mjs-syntax.sh
 
-  # Enforce 1500-line limit on .mjs files and release.yml
+  # Enforce the repository line limit on tracked sources and documentation
   check-file-line-limits:
     name: Check File Line Limits
     runs-on: ubuntu-24.04
@@ -141,9 +141,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: bash scripts/simulate-fresh-merge.sh
 
-      # Enforces the 1500-line limit on JavaScript (.js/.mjs/.cjs) and
-      # Markdown (.md) files plus release.yml. This is the single source
-      # of truth for the line limit; validate-docs no longer re-checks it.
       - name: Check file line limits
         run: bash scripts/check-file-line-limits.sh
 
@@ -557,6 +554,7 @@ jobs:
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
+      queue: max
     # Use !cancelled() instead of always() so cancellation propagates correctly (hive-mind issue #1278)
     # This is needed because lint/test jobs have a transitive dependency on changeset-check
     if: |
@@ -701,6 +699,7 @@ jobs:
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
+      queue: max
     # Permissions required for npm OIDC trusted publishing
     permissions:
       contents: write
@@ -790,6 +789,7 @@ jobs:
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
+      queue: max
     if: |
       !cancelled() &&
       needs.release-preflight.result == 'success' &&
@@ -895,6 +895,7 @@ jobs:
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -973,6 +974,7 @@ jobs:
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
     steps:
@@ -1091,6 +1093,8 @@ jobs:
             release-preflight
             ${{ github.event_name != 'workflow_dispatch' && 'detect-changes' || '' }}
             ${{ github.event_name == 'pull_request' && 'version-check' || '' }}
+            ${{ needs.detect-changes.outputs.js-changed == 'true' && 'test-compilation' || '' }}
+            ${{ needs.detect-changes.outputs.docs-changed == 'true' && 'lint check-file-line-limits validate-docs' || '' }}
             ${{ (github.event_name == 'push' || github.event.action == 'ready_for_review' || inputs.release_mode == 'checks') && 'test-compilation check-file-line-limits lint test validate-docs' || '' }}
             ${{ github.event_name == 'push' && 'release' || '' }}
             ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.any-code-changed == 'true' && 'changeset-check lint test docker-build check-file-line-limits' || '' }}
