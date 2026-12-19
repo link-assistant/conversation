@@ -1,4 +1,4 @@
-import { sources, importSession } from './sessions.js';
+import { sources, importSession, recordIds } from './sessions.js';
 import { decode, encode } from 'lino-objects-codec';
 import { TextDecoder, TextEncoder } from 'node:util';
 
@@ -224,7 +224,7 @@ export function appendMessage(graph, { id, role, content, parentId } = {}) {
     throw new Error(`Unsupported message role: ${role}`);
   }
   const node = {
-    id: id ?? `record:${graph.nodes.length}`,
+    id: id ?? recordIds(graph)(),
     type: 'message',
     role,
     content: contentBlocks(content),
@@ -347,13 +347,14 @@ function conversationId(parsed, format) {
 function importRecords(graph, parsed, format) {
   const nativeIds = new Map();
   const pendingParents = [];
+  const nextId = recordIds(graph);
   let previousCodexMessage;
   let previousRecord;
   for (const original of parsed) {
     const normalized =
       format === 'codex' ? codexMessage(original) : claudeMessage(original);
     const node = {
-      id: `record:${graph.nodes.length}`,
+      id: nextId(),
       type: normalized ? 'message' : 'event',
       ...(normalized ?? {}),
       nativeFormat: format,

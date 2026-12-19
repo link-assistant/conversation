@@ -49,6 +49,13 @@ pub struct Link {
 }
 
 impl Conversation {
+    fn record_ids(&self) -> impl Iterator<Item = String> + use<> {
+        let used: HashSet<_> = self.nodes.iter().map(|n| n.id.clone()).collect();
+        (self.nodes.len()..)
+            .map(|i| format!("record:{i}"))
+            .filter(move |id| !used.contains(id))
+    }
+
     pub fn new(id: &str, source_format: Option<&str>) -> Result<Self, String> {
         if id.is_empty() {
             return Err("Conversation id must be nonempty".into());
@@ -214,7 +221,7 @@ impl Conversation {
         if !["system", "developer", "user", "assistant", "tool"].contains(&role) {
             return Err(format!("Unsupported message role: {role}"));
         }
-        let id = format!("record:{}", self.nodes.len());
+        let id = self.record_ids().next().unwrap();
         let node = Node {
             id: id.clone(),
             kind: "message".into(),
@@ -379,14 +386,13 @@ pub fn import_jsonl(text: &str, format: &str) -> Result<Conversation, String> {
     let mut pending = Vec::new();
     let mut previous_codex_message: Option<String> = None;
     let mut previous_record: Option<String> = None;
-    for original in source {
+    for (original, id) in source.into_iter().zip(graph.record_ids()) {
         let normalized = if format == "codex" {
             normalize_codex(&original)
         } else {
             normalize_claude(&original)
         };
         let is_message = normalized.is_some();
-        let id = format!("record:{}", graph.nodes.len());
         let node = Node {
             id: id.clone(),
             kind: if is_message { "message" } else { "event" }.into(),

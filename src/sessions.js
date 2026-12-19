@@ -280,6 +280,17 @@ function isJournal(format, rows) {
   return format === 'gemini' && rows.some((row) => object(row.$set));
 }
 
+export function recordIds(graph) {
+  const used = new Set(graph.nodes.map((node) => node.id));
+  let index = graph.nodes.length;
+  return () => {
+    while (used.has(`record:${index}`)) {
+      index++;
+    }
+    return `record:${index++}`;
+  };
+}
+
 export function importSession(text, format, parseJsonl) {
   const { rows, envelope } = parseSession(text, parseJsonl);
   const graph = createConversation(sessionId(rows, format, envelope), format);
@@ -293,12 +304,9 @@ export function importSession(text, format, parseJsonl) {
   const ids = new Map();
   const fragments = new Map();
   let previous;
-  let index = 0;
+  const nextId = recordIds(graph);
   for (const [i, row] of input.entries()) {
-    if (`record:${index + 1}` === root.id) {
-      index++;
-    }
-    const id = `record:${++index}`;
+    const id = nextId();
     const metadata = i < firstMessage;
     const msg = metadata ? null : distinctMessage(row, fragments, previous);
     const node = {

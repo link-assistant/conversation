@@ -43,3 +43,21 @@ fn qwen_response_uses_the_nested_function_id() {
         row
     );
 }
+
+#[test]
+fn append_after_native_id_collision() {
+    let mut graph = import_jsonl(
+        r#"{"sessionId":"record:1","type":"user","content":"hello"}"#,
+        "gemini",
+    )
+    .unwrap();
+    let child = graph
+        .append_message(
+            "assistant",
+            vec![json!({"type":"text","text":"hi"})],
+            Some("record:2"),
+        )
+        .unwrap();
+    assert_eq!(child, "record:3");
+    assert_eq!(replay(&graph, Some(&child)).unwrap().lines().count(), 2);
+}

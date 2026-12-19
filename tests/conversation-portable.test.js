@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'test-anywhere';
 import { readFileSync } from 'node:fs';
 import {
+  appendMessage,
   decodeXml,
   decodeYaml,
   encodeXml,
@@ -17,6 +18,22 @@ const source = readFileSync('rust/tests/fixtures/opencode.json', 'utf8');
 const lines = (text) => text.trim().split('\n').map(JSON.parse);
 
 describe('portable conversation interchange', () => {
+  it('can extend a session whose native ID overlaps the graph IDs', () => {
+    const graph = importJsonl(
+      '{"sessionId":"record:1","type":"user","content":"hello"}',
+      'gemini'
+    );
+    const child = appendMessage(graph, {
+      role: 'assistant',
+      content: 'hi',
+      parentId: messages(graph)[0].id,
+    });
+    expect(lines(replay(graph, child.id)).map((row) => row.id)).toEqual([
+      'record:2',
+      'record:3',
+    ]);
+  });
+
   it('retains the entire export, including attachments and forks, independently of node order', () => {
     const graph = importJsonl(source, 'opencode');
     graph.nodes.reverse();

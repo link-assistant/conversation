@@ -312,13 +312,7 @@ pub(crate) fn import_session(text: &str, format: &str) -> Result<Conversation, S
     let mut ids = HashMap::new();
     let mut fragments = HashMap::new();
     let mut previous: Option<usize> = None;
-    let mut index = 0;
-    for (i, row) in rows.into_iter().enumerate() {
-        index += 1;
-        if format!("record:{index}") == root {
-            index += 1;
-        }
-        let id = format!("record:{index}");
+    for (i, (row, id)) in rows.into_iter().zip(graph.record_ids()).enumerate() {
         let msg = if (envelope && i == 0) || (journal && i < count) {
             None
         } else {
