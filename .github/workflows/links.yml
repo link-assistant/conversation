@@ -26,6 +26,8 @@ on:
       - 'tests/fixtures/lychee-report.md'
       - 'tests/links-workflow.test.js'
       - 'tests/recheck-broken-links.test.js'
+  schedule:
+    - cron: '17 6 * * 1'
   workflow_dispatch:
 
 # Least-privilege default; jobs escalate individually when needed.

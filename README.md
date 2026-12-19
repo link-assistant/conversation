@@ -282,9 +282,9 @@ owner has registered the correct trusted publisher.
 
 #### Manual Releases
 
-Two manual release modes are available via GitHub Actions:
+Manual runs default to **Checks**. This mode validates the branch without publishing. To request a release, select one of the following modes.
 
-- **Instant release**: Immediately bump version and publish
+- **Instant release**: Validate and publish from main
 - **Changeset PR**: Create a PR with changeset for review
 
 ### CI/CD Pipeline
@@ -293,9 +293,9 @@ The GitHub Actions workflow (`.github/workflows/release.yml`) implements a fast-
 
 **Fast checks** (~7-30s each, run first for fastest feedback):
 
-1. **Test compilation**: Syntax-checks all `.mjs` files with `node --check`
+1. **Test compilation**: Parses tracked JavaScript modules and scripts in their package context
 2. **Lint, format & secrets scan**: ESLint, Prettier, jscpd, and [secretlint](https://github.com/secretlint/secretlint) for credential leak detection
-3. **File line limits**: Enforces the 1500-line limit on JavaScript (`.js`, `.mjs`, `.cjs`) and Markdown (`.md`) files plus `release.yml`
+3. **File line limits**: Enforces the 1500-line limit on tracked JavaScript, Rust, Python, shell, Markdown and YAML files outside archived case studies
 4. **Changeset check**: Validates PR has exactly one changeset (added by that PR)
 5. **Version check**: Blocks manual version changes in `package.json`
 6. **Documentation validation**: Checks required doc files (doc line limits are enforced by the file line limits check)
@@ -310,6 +310,8 @@ The GitHub Actions workflow (`.github/workflows/release.yml`) implements a fast-
 9. **Changeset merge**: Combines multiple pending changesets at release time
 10. **Release**: Automated versioning and npm publishing
 11. **Optional Docker publish**: Publishes Docker Hub `latest` and npm-version tags after the npm package is visible
+
+See the [CI audit](docs/CI-AUDIT.md) for workflow coverage, template comparisons and regression checks.
 
 #### Reasonable Timeouts
 
@@ -352,10 +354,9 @@ Pages on every push to `main`. Before the first run on `main` in a new
 repository created from this template, open **Settings → Pages** and set
 **Source = GitHub Actions**. This is a one-time manual step and cannot be
 configured from a workflow because the Pages source defaults to
-_Deploy from a branch_. Without it, the `pages-deploy` job fails on
-`actions/deploy-pages` with `Get Pages site failed` /
-`Failed to create deployment`. After flipping the source, the workflow
-provisions the Pages site on its first run.
+_Deploy from a branch_. The Pages prerequisite job checks this setting on
+`main` and provides setup instructions if needed. The deploy job uses the
+artifact ID from the web build and retries transient API failures.
 
 ### Auto-regenerated preview screenshots
 
@@ -391,11 +392,11 @@ The link checker workflow (`.github/workflows/links.yml`) validates all links in
 
 1. **Detection**: Uses [lychee](https://github.com/lycheeverse/lychee-action) to scan all `*.md` and `*.html` files
 2. **Web Archive fallback**: For any broken links found, automatically checks the [Wayback Machine](https://web.archive.org) for archived versions
-3. **Actionable suggestions**: Reports one of three outcomes for each broken link:
+3. **Actionable suggestions**: Reports one of two outcomes for each broken link:
    - **Archived**: Suggests the Web Archive URL as a replacement
    - **Not archived**: Clearly reports the link is unrecoverable
 4. **Scheduled checks**: Runs weekly to catch links that break over time (even if no files changed)
-5. **Issue creation**: On scheduled runs, creates a GitHub Issue with the full broken links report
+5. **Reporting**: Shows the link report in the Actions job summary
 
 Add regex patterns to `.lycheeignore` to exclude URLs from checks (e.g., local dev URLs, example.com, known rate-limited sites).
 
