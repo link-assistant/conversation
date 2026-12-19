@@ -78,7 +78,7 @@ fn blocks(part: &Value) -> Vec<Value> {
 }
 
 fn content(row: &Value, msg: &Value, kind: &str) -> Vec<Value> {
-    if CALLS.contains(&kind) || RESULTS.contains(&kind) {
+    if msg.get("type").is_some() && (CALLS.contains(&kind) || RESULTS.contains(&kind)) {
         return tool(msg, kind);
     }
     let value = if row["message"].is_string() {
@@ -93,6 +93,16 @@ fn content(row: &Value, msg: &Value, kind: &str) -> Vec<Value> {
         Value::Null => Vec::new(),
         other => blocks(other),
     };
+    for files in [&msg["files"], &msg["attachments"]]
+        .iter()
+        .filter_map(|v| v.as_array())
+    {
+        parts.extend(
+            files
+                .iter()
+                .map(|value| json!({"type":"native","value":value})),
+        );
+    }
     if let Some(calls) = msg["toolCalls"].as_array() {
         for call in calls.iter().filter(|v| v.is_object()) {
             parts.extend(tool(call, "tool_call"));

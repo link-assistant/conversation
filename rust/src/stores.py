@@ -44,13 +44,15 @@ def sqlite_session(path, requested):
             if part in tables:
                 for item in db.execute(f"SELECT * FROM {part} WHERE message_id=? ORDER BY {by}", (row["id"],)):
                     block = json.loads(item["data"])
-                    for key in ("id", "type"):
-                        if key in item.keys():
+                    for key in ("id", "type", "call_id"):
+                        if key in item.keys() and item[key] is not None:
                             block[key] = item[key]
                     parts.append(block)
                     raw.append(dict(item))
-            messages.append(dict(info=msg, parts=parts or msg.get("parts", msg.get("content", [])),
-                                 database=dict(message=dict(row), parts=raw)))
+            entry = dict(info=msg, database=dict(message=dict(row), parts=raw))
+            if parts:
+                entry["parts"] = parts
+            messages.append(entry)
         return dict(info=info, messages=messages)
 
 

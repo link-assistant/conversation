@@ -1,3 +1,4 @@
+import { checkPortable } from './portable-sessions.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -66,6 +67,7 @@ try {
       lines
     );
   }
+  checkPortable(folder, js, rust);
   console.log('Binary and Links Notation archives pass in both directions');
 } finally {
   rmSync(folder, { recursive: true, force: true });

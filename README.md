@@ -132,7 +132,7 @@ bun test --timeout 30000
 
 # Or with other runtimes:
 npm test
-deno test --allow-read --allow-env=LINO_CODEC_DEBUG
+deno test --allow-read --allow-env=LINO_CODEC_DEBUG,LOG_TOKENS,LOG_STREAM
 
 # Lint code
 bun run lint

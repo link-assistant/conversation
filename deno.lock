@@ -2,6 +2,7 @@
   "version": "5",
   "specifiers": {
     "npm:@changesets/cli@^2.29.7": "2.31.0",
+    "npm:@xmldom/xmldom@~0.9.12": "0.9.12",
     "npm:eslint-config-prettier@^10.1.8": "10.1.8_eslint@9.39.4",
     "npm:eslint-plugin-prettier@^5.5.4": "5.5.6_eslint@9.39.4_eslint-config-prettier@10.1.8_prettier@3.8.4",
     "npm:eslint@^9.38.0": "9.39.4",
@@ -10,7 +11,8 @@
     "npm:lino-objects-codec@0.7": "0.7.0",
     "npm:lint-staged@^16.2.6": "16.4.0",
     "npm:prettier@^3.6.2": "3.8.4",
-    "npm:test-anywhere@~0.8.48": "0.8.50"
+    "npm:test-anywhere@~0.8.48": "0.8.50",
+    "npm:yaml@^2.9.1": "2.9.1"
   },
   "npm": {
     "@babel/helper-string-parser@7.29.7": {
@@ -396,6 +398,9 @@
     },
     "@types/sarif@2.1.7": {
       "integrity": "sha512-kRz0VEkJqWLf1LLVN4pT1cg1Z9wAuvI6L97V3m2f5B76Tg8d413ddvLBPTEHAZJlnn4XSvu0FkZtViCQGVyrXQ=="
+    },
+    "@xmldom/xmldom@0.9.12": {
+      "integrity": "sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A=="
     },
     "acorn-jsx@5.3.2_acorn@8.17.0": {
       "integrity": "sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==",
@@ -1715,8 +1720,8 @@
     "wrappy@1.0.2": {
       "integrity": "sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ=="
     },
-    "yaml@2.9.0": {
-      "integrity": "sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==",
+    "yaml@2.9.1": {
+      "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==",
       "bin": true
     },
     "yocto-queue@0.1.0": {
@@ -1727,6 +1732,7 @@
     "packageJson": {
       "dependencies": [
         "npm:@changesets/cli@^2.29.7",
+        "npm:@xmldom/xmldom@~0.9.12",
         "npm:eslint-config-prettier@^10.1.8",
         "npm:eslint-plugin-prettier@^5.5.4",
         "npm:eslint@^9.38.0",
@@ -1735,7 +1741,8 @@
         "npm:lino-objects-codec@0.7",
         "npm:lint-staged@^16.2.6",
         "npm:prettier@^3.6.2",
-        "npm:test-anywhere@~0.8.48"
+        "npm:test-anywhere@~0.8.48",
+        "npm:yaml@^2.9.1"
       ]
     }
   }

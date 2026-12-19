@@ -78,7 +78,7 @@ function blocks(part) {
 }
 
 function messageContent(row, msg, kind) {
-  if (calls.includes(kind) || results.includes(kind)) {
+  if (calls.includes(msg.type) || results.includes(msg.type)) {
     return tool(msg, kind);
   }
   let value = row.parts ?? first(msg, ['parts', 'content', 'text']);
@@ -86,6 +86,9 @@ function messageContent(row, msg, kind) {
     value = row.message;
   }
   const content = list(value?.parts ?? value ?? []).flatMap(blocks);
+  for (const files of [msg.files, msg.attachments].filter(Array.isArray)) {
+    content.push(...files.map((value) => ({ type: 'native', value })));
+  }
   if (Array.isArray(msg.toolCalls)) {
     for (const call of msg.toolCalls.filter(object)) {
       content.push(...tool(call, 'tool_call'));
