@@ -90,6 +90,7 @@ function runCase({ canonicalOk, mirrorOk }) {
   let output;
   try {
     output = execFileSync('bash', [scriptPath], {
+      stdio: 'pipe',
       encoding: 'utf8',
       env: {
         ...process.env,

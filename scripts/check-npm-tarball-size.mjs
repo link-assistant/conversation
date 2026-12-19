@@ -65,7 +65,6 @@ export function checkNpmTarballSize({ cwd = '.', run = execFileSync } = {}) {
     cwd,
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
-    env: { ...process.env, npm_config_loglevel: 'silent' },
     shell: process.platform === 'win32',
   });
   const reports = validatePackReport(JSON.parse(output));
