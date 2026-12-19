@@ -95,9 +95,9 @@ cargo install link-assistant-conversation
 `.github/workflows/conversation.yml` publishes `rust/Cargo.toml` from `main`
 whenever its `version` is not on crates.io yet, so bumping that version is the
 release trigger. Pull requests run `cargo publish --dry-run` to verify the
-package. Publishing uses trusted publishing (OIDC) first, through
-`rust-lang/crates-io-auth-action`, and falls back to the
-`CARGO_REGISTRY_TOKEN` or `CARGO_TOKEN` secret only when OIDC returns no token.
+package. When a bootstrap secret (`CARGO_REGISTRY_TOKEN` or `CARGO_TOKEN`)
+is present, CI uses it directly. Remove the bootstrap secret after registering
+the trusted publisher to use OIDC through `rust-lang/crates-io-auth-action`.
 
 The first version needs a crates.io owner to run once:
 
@@ -108,7 +108,7 @@ package-registry-manager setup --repository . --registry crates-io --execute
 It publishes the first version with a short-lived crate-scoped token, revokes
 it, and registers `conversation.yml` as the trusted publisher. Later versions
 publish from CI with no secret. Until then, the publish job on `main` fails
-with these instructions unless a fallback token secret is set.
+with these instructions unless a bootstrap token secret is set.
 
 ## Repository infrastructure
 

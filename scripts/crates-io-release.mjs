@@ -7,10 +7,8 @@
  * `cargo publish`; for a version crates.io already has, both modes do
  * nothing. Bump `version` in rust/Cargo.toml to release a new crate version.
  *
- * Credentials (organization policy): trusted publishing (OIDC) first through
- * rust-lang/crates-io-auth-action, falling back to the CARGO_REGISTRY_TOKEN /
- * CARGO_TOKEN secrets. The workflow resolves that chain into a single
- * CARGO_REGISTRY_TOKEN environment variable for the `publish` mode.
+ * The workflow passes a bootstrap secret when configured, otherwise it
+ * obtains a short-lived trusted publishing token. Only publish needs it.
  *
  * Usage:
  *   node scripts/crates-io-release.mjs check   [--manifest rust/Cargo.toml]

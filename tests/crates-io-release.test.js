@@ -151,8 +151,13 @@ describe('crates.io publish workflow', () => {
   ).replaceAll('\r\n', '\n');
   const job = workflow.slice(workflow.indexOf('\n  crates-io-publish:\n'));
 
-  it('tries trusted publishing first and falls back to token secrets', () => {
+  it('requests a trusted token only when no bootstrap token is configured', () => {
     expect(job).toContain('id-token: write');
+    expect(job).toContain(
+      "secrets.CARGO_REGISTRY_TOKEN != '' || secrets.CARGO_TOKEN != ''"
+    );
+    expect(job).toContain("if: steps.credential.outputs.has_token == 'false'");
+    expect(job).toContain('group: main-writer-${{ github.repository }}-main');
     expect(job).toMatch(
       /uses: rust-lang\/crates-io-auth-action@[0-9a-f]{40} # v\d/
     );
