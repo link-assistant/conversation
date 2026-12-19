@@ -5,6 +5,10 @@ import { extname } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 
 import {
+  decodeXml,
+  decodeYaml,
+  encodeXml,
+  encodeYaml,
   decodeBinary,
   decodeLino,
   encodeBinary,
@@ -19,9 +23,10 @@ import {
 function usage() {
   return [
     'Usage:',
-    '  conversation import <codex|claude> <session.jsonl> <archive.lino|archive.json|archive.bin>',
+    '  conversation import <codex|claude> <session.jsonl> <archive.lino|archive.json|archive.yaml|archive.xml|archive.bin>',
     '  conversation export <codex|claude> <archive> <session.jsonl>',
     '  conversation convert <codex|claude> <codex|claude> <input.jsonl> <output.jsonl>',
+    '  conversation transcode <archive> <archive>',
     '  conversation inspect <archive>',
     '',
     'Add --force to replace an existing output file.',
@@ -35,6 +40,12 @@ function readGraph(path) {
   }
   if (extension === '.lino') {
     return decodeLino(readFileSync(path, 'utf8'));
+  }
+  if (extension === '.yaml' || extension === '.yml') {
+    return decodeYaml(readFileSync(path, 'utf8'));
+  }
+  if (extension === '.xml') {
+    return decodeXml(readFileSync(path, 'utf8'));
   }
   if (extension === '.json') {
     const graph = JSON.parse(readFileSync(path, 'utf8'));
@@ -51,6 +62,12 @@ function archiveBytes(graph, path) {
   }
   if (extension === '.lino') {
     return `${encodeLino(graph)}\n`;
+  }
+  if (extension === '.yaml' || extension === '.yml') {
+    return encodeYaml(graph);
+  }
+  if (extension === '.xml') {
+    return encodeXml(graph);
   }
   if (extension === '.json') {
     return `${JSON.stringify(graph, null, 2)}\n`;
@@ -76,6 +93,10 @@ function executeCommand(args, force, stdout) {
   if (command === 'convert' && args.length === 5) {
     const graph = importJsonl(readFileSync(third, 'utf8'), first);
     writeOutput(fourth, exportJsonl(graph, second), force);
+    return true;
+  }
+  if (command === 'transcode' && args.length === 3) {
+    writeOutput(second, archiveBytes(readGraph(first), second), force);
     return true;
   }
   if (command === 'inspect' && args.length === 2) {

@@ -1,6 +1,8 @@
 import { decode, encode } from 'lino-objects-codec';
 import { TextDecoder, TextEncoder } from 'node:util';
 
+export { decodeXml, decodeYaml, encodeXml, encodeYaml } from './interchange.js';
+
 const SCHEMA = 'link-assistant-conversation/v1';
 const MAGIC = 'LACB0001';
 const RELATIONS = ['contains', 'precedes', 'reply_to'];

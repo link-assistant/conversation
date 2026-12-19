@@ -62,3 +62,7 @@ export declare function encodeLino(graph: Conversation): string;
 export declare function decodeLino(text: string): Conversation;
 export declare function encodeBinary(graph: Conversation): Uint8Array;
 export declare function decodeBinary(bytes: Uint8Array): Conversation;
+export declare function encodeYaml(graph: Conversation): string;
+export declare function decodeYaml(text: string): Conversation;
+export declare function encodeXml(graph: Conversation): string;
+export declare function decodeXml(text: string): Conversation;

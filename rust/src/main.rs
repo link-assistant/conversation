@@ -1,13 +1,13 @@
 use link_assistant_conversation::{
-    Conversation, decode_binary, decode_lino, encode_binary, encode_lino, export_jsonl,
-    import_jsonl,
+    Conversation, decode_binary, decode_lino, decode_xml, decode_yaml, encode_binary, encode_lino,
+    encode_xml, encode_yaml, export_jsonl, import_jsonl,
 };
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 
 fn usage() -> &'static str {
-    "Usage:\n  link-assistant-conversation import <codex|claude> <session.jsonl> <archive.lino|archive.json|archive.bin>\n  link-assistant-conversation export <codex|claude> <archive> <session.jsonl>\n  link-assistant-conversation convert <codex|claude> <codex|claude> <input.jsonl> <output.jsonl>\n  link-assistant-conversation inspect <archive>\n\nAdd --force to replace an existing output file."
+    "Usage:\n  link-assistant-conversation import <codex|claude> <session.jsonl> <archive.lino|archive.json|archive.yaml|archive.xml|archive.bin>\n  link-assistant-conversation export <codex|claude> <archive> <session.jsonl>\n  link-assistant-conversation convert <codex|claude> <codex|claude> <input.jsonl> <output.jsonl>\n  link-assistant-conversation transcode <archive> <archive>\n  link-assistant-conversation inspect <archive>\n\nAdd --force to replace an existing output file."
 }
 
 fn extension(path: &str) -> Result<&str, String> {
@@ -21,6 +21,8 @@ fn read_graph(path: &str) -> Result<Conversation, String> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let graph = match extension(path)? {
         "bin" => decode_binary(&bytes)?,
+        "yaml" | "yml" => decode_yaml(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?)?,
+        "xml" => decode_xml(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?)?,
         "lino" => decode_lino(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?)?,
         "json" => serde_json::from_slice(&bytes).map_err(|e: serde_json::Error| e.to_string())?,
         other => return Err(format!("Unsupported archive extension: {other}")),
@@ -32,6 +34,8 @@ fn read_graph(path: &str) -> Result<Conversation, String> {
 fn archive_bytes(graph: &Conversation, path: &str) -> Result<Vec<u8>, String> {
     match extension(path)? {
         "bin" => encode_binary(graph),
+        "yaml" | "yml" => Ok(encode_yaml(graph)?.into_bytes()),
+        "xml" => Ok(encode_xml(graph)?.into_bytes()),
         "lino" => Ok(format!("{}\n", encode_lino(graph)?).into_bytes()),
         "json" => Ok(format!(
             "{}\n",
@@ -82,6 +86,9 @@ fn run(args: &[String]) -> Result<(), String> {
                 export_jsonl(&graph, target_format)?.as_bytes(),
                 force,
             )
+        }
+        [command, input, output] if command == "transcode" => {
+            write_output(output, &archive_bytes(&read_graph(input)?, output)?, force)
         }
         [command, input] if command == "inspect" => {
             let graph = read_graph(input)?;
