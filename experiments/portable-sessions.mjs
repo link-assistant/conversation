@@ -148,6 +148,12 @@ export function checkPortable(folder, js, rust) {
         invoke(reader, 'ontology', file)
       );
       if (!i) {
+        const session = `${file}.session.json`;
+        invoke(reader, 'export', 'session', file, session);
+        assert.deepEqual(
+          JSON.parse(readFileSync(session, 'utf8')),
+          JSON.parse(readFileSync(path, 'utf8'))
+        );
         const other = ext === 'xml' ? 'yaml' : 'xml';
         const copy = `${file}.${other}`;
         invoke(reader, 'transcode', file, copy);

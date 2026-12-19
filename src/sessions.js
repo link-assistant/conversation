@@ -161,7 +161,10 @@ function normalize(row, fragments) {
   }
   const msg = [row.message, row.info, row.part, row].find(object);
   const kind = msg.type ?? event;
-  const content = messageContent(row, msg, kind);
+  const content =
+    msg.thought || ['reasoning', 'thinking', 'thought'].includes(kind)
+      ? [{ type: 'native', value: msg }]
+      : messageContent(row, msg, kind);
   const role = roleFor(msg.role ?? row.role ?? kind, content);
   return content.length && roles.includes(role) ? { role, content } : null;
 }
@@ -281,8 +284,12 @@ export function importSession(text, format, parseJsonl) {
   const { rows, envelope } = parseSession(text, parseJsonl);
   const graph = createConversation(sessionId(rows, format, envelope), format);
   const root = graph.nodes[0];
+  if (envelope) {
+    root.original = { container: 'messages' };
+  }
   const journal = isJournal(format, rows);
   const input = journal ? [...rows, ...activeMessages(rows)] : rows;
+  const firstMessage = journal ? rows.length : Number(envelope);
   const ids = new Map();
   const fragments = new Map();
   let previous;
@@ -292,7 +299,7 @@ export function importSession(text, format, parseJsonl) {
       index++;
     }
     const id = `record:${++index}`;
-    const metadata = (envelope && !i) || (journal && i < rows.length);
+    const metadata = i < firstMessage;
     const msg = metadata ? null : distinctMessage(row, fragments, previous);
     const node = {
       id,

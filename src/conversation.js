@@ -544,6 +544,27 @@ function exportRecords(graph, ordered, format, sessionId) {
   return output;
 }
 
+export function exportSession(graph) {
+  const [metadata, ...messages] = records(graph);
+  const source = root(graph);
+  if (
+    source.original?.container !== 'messages' ||
+    !isObject(metadata?.original) ||
+    metadata.nativeFormat !== source.sourceFormat
+  ) {
+    throw new Error('Expected a session imported from a messages container');
+  }
+  const rows = messages.map((node) => {
+    if (!isObject(node.original) || node.nativeFormat !== source.sourceFormat) {
+      throw new Error(
+        'Cannot restore a session with synthetic or mixed records'
+      );
+    }
+    return node.original;
+  });
+  return `${JSON.stringify({ ...metadata.original, messages: rows })}\n`;
+}
+
 export function exportJsonl(graph, format) {
   if (sources.includes(format) || format === 'original') {
     return records(graph)

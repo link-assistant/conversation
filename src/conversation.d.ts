@@ -81,3 +81,4 @@ export declare function importStore(
 ): Conversation;
 export declare function replay(graph: Conversation, until?: string): string;
 export declare function ontology(graph: Conversation): string;
+export declare function exportSession(graph: Conversation): string;

@@ -170,7 +170,11 @@ fn normalize(
         .find(|x| x.is_object())
         .unwrap_or(row);
     let kind = msg["type"].as_str().unwrap_or(event);
-    let parts = content(row, msg, kind);
+    let parts = if msg["thought"] == true || matches!(kind, "reasoning" | "thinking" | "thought") {
+        vec![json!({"type":"native","value":msg})]
+    } else {
+        content(row, msg, kind)
+    };
     if parts.is_empty() {
         return None;
     }
@@ -297,6 +301,9 @@ pub(crate) fn import_session(text: &str, format: &str) -> Result<Conversation, S
     }
     let root = session_id(&rows, format, envelope);
     let mut graph = Conversation::new(&root, Some(format))?;
+    if envelope {
+        graph.nodes[0].original = Some(json!({"container":"messages"}));
+    }
     let count = rows.len();
     let journal = format == "gemini" && rows.iter().any(|r| r["$set"].is_object());
     if journal {
@@ -363,6 +370,33 @@ pub(crate) fn import_session(text: &str, format: &str) -> Result<Conversation, S
     }
     graph.validate()?;
     Ok(graph)
+}
+
+/// Restore the JSON envelope of a native session export.
+pub fn export_session(graph: &Conversation) -> Result<String, String> {
+    let records = graph.records()?;
+    let root = graph
+        .nodes
+        .iter()
+        .find(|n| n.kind == "conversation")
+        .unwrap();
+    let error = "Expected a session imported from a messages container";
+    if !root
+        .original
+        .as_ref()
+        .is_some_and(|o| o["container"] == "messages")
+    {
+        return Err(error.into());
+    }
+    let mut rows = records.into_iter().map(|n| {
+        n.original
+            .as_ref()
+            .filter(|v| v.is_object() && n.native_format == root.source_format)
+            .ok_or("Cannot restore a session with synthetic or mixed records")
+    });
+    let mut metadata = rows.next().ok_or(error)??.clone();
+    metadata["messages"] = Value::Array(rows.map(|r| r.cloned()).collect::<Result<_, _>>()?);
+    Ok(format!("{metadata}\n"))
 }
 
 pub(crate) fn originals(graph: &Conversation, format: &str) -> Result<String, String> {

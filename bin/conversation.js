@@ -14,6 +14,7 @@ import {
   encodeBinary,
   encodeLino,
   exportJsonl,
+  exportSession,
   importJsonl,
   importStore,
   replay,
@@ -27,6 +28,7 @@ function usage() {
   return [
     'Usage:',
     '  conversation import <agent> <source> <archive> [--session ID]',
+    '  conversation export session <archive> <session.json>',
     '  conversation export <agent|original> <archive> <session.jsonl>',
     '  conversation convert <agent> <agent|original> <source> <output.jsonl>',
     '  conversation transcode <archive> <archive>',
@@ -124,7 +126,12 @@ function executeCommand(args, force, stdout) {
     return true;
   }
   if (command === 'export' && args.length === 4) {
-    writeOutput(third, exportJsonl(readGraph(second), first), force);
+    const graph = readGraph(second);
+    writeOutput(
+      third,
+      first === 'session' ? exportSession(graph) : exportJsonl(graph, first),
+      force
+    );
     return true;
   }
   if (command === 'convert' && args.length === 5) {

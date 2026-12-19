@@ -1,6 +1,7 @@
 use link_assistant_conversation::{
     Conversation, decode_binary, decode_lino, decode_xml, decode_yaml, encode_binary, encode_lino,
-    encode_xml, encode_yaml, export_jsonl, import_jsonl, import_store, ontology, replay,
+    encode_xml, encode_yaml, export_jsonl, export_session, import_jsonl, import_store, ontology,
+    replay,
 };
 use std::fs;
 use std::io::Write;
@@ -9,6 +10,7 @@ use std::path::Path;
 fn usage() -> &'static str {
     "Usage:
   link-assistant-conversation import <agent> <source> <archive> [--session ID]
+  link-assistant-conversation export session <archive> <session.json>
   link-assistant-conversation export <agent|original> <archive> <session.jsonl>
   link-assistant-conversation convert <agent> <agent|original> <source> <output.jsonl>
   link-assistant-conversation transcode <archive> <archive>
@@ -105,7 +107,12 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         [command, format, input, output] if command == "export" => {
             let graph = read_graph(input)?;
-            write_output(output, export_jsonl(&graph, format)?.as_bytes(), force)
+            let text = if format == "session" {
+                export_session(&graph)?
+            } else {
+                export_jsonl(&graph, format)?
+            };
+            write_output(output, text.as_bytes(), force)
         }
         [command, source_format, target_format, input, output] if command == "convert" => {
             let graph = read_source(source_format, input)?;
