@@ -88,7 +88,7 @@ jobs:
   # === FAST CHECKS - run before slow tests for fastest feedback ===
   # See: hive-mind CI/CD best practices principle #5 (fast-fail job ordering)
 
-  # Syntax check all .mjs files with node --check (~7s)
+  # Syntax check tracked JavaScript files with node --check (~7s)
   test-compilation:
     name: Test Compilation
     runs-on: ubuntu-24.04
@@ -192,6 +192,10 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24.x'
+          package-manager-cache: false
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: npm ci
@@ -255,6 +259,10 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24.x'
+          package-manager-cache: false
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: npm ci
@@ -343,6 +351,11 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24.x'
+          package-manager-cache: false
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
+        if: matrix.runtime != 'deno'
 
       - name: Install dependencies (Node.js)
         if: matrix.runtime == 'node'
@@ -383,6 +396,13 @@ jobs:
         if: matrix.runtime == 'deno'
         shell: bash
         run: bash scripts/run-with-budget-warning.sh 100 "Deno test suite" deno test --frozen --allow-read --allow-env=LINO_CODEC_DEBUG,LOG_TOKENS,LOG_STREAM
+
+      - name: Save root npm cache
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && matrix.runtime == 'node' && steps.root-cache.outputs.hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.root-cache.outputs.path }}
+          key: ${{ steps.root-cache.outputs.key }}
 
   # === DOCKER IMAGE BUILD CHECK (pull requests) ===
   # Builds the Dockerfile without pushing so a broken image fails the pull
@@ -570,6 +590,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24.x'
+          package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
       - name: Remove deprecated npm auth config
@@ -582,6 +603,9 @@ jobs:
       # declares the manager. The requirement table lives in the script.
       - name: Check package manager declaration and lockfiles
         run: node scripts/check-package-manager.mjs
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: bash scripts/run-with-budget-warning.sh 240 "Release dependency install" npm ci
@@ -699,10 +723,14 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24.x'
+          package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
       - name: Remove deprecated npm auth config
         run: node scripts/sanitize-npm-userconfig.mjs
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: npm ci
@@ -968,6 +996,10 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24.x'
+          package-manager-cache: false
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: npm ci
@@ -981,7 +1013,7 @@ jobs:
       - name: Format changeset with Prettier
         run: |
           # Run Prettier on the changeset file to ensure it matches project style
-          npx prettier --write ".changeset/*.md" || true
+          npx prettier --write ".changeset/*.md"
 
           echo "Formatted changeset files"
 
@@ -1049,6 +1081,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24.x'
+          package-manager-cache: false
 
       - name: Fail the run when a required job was cancelled or failed
         env:

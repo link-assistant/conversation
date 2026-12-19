@@ -30,7 +30,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install JavaScript dependencies
         run: npm ci
@@ -96,6 +99,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Check whether this crate version is on crates.io
         id: check
@@ -137,6 +141,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Fail the run when a required job was cancelled or failed
         env:
