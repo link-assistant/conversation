@@ -457,6 +457,35 @@ jobs:
           cache-from: type=gha,scope=docker-image
           cache-to: type=gha,mode=max,scope=docker-image
 
+      # Exercise the same raw-file transfer used by both native builds even
+      # when Docker Hub is disabled. Neither step needs Docker credentials.
+      - name: Prepare digest fixture
+        run: printf 'sha256:%064d\n' 1 > "$RUNNER_TEMP/docker-digest-0.txt"
+
+      - &upload-digest
+        name: Upload image digest
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ runner.temp }}/docker-digest-*.txt
+          if-no-files-found: error
+          retention-days: 1
+
+      - &download-digests
+        name: Download image digests
+        uses: actions/download-artifact@v8
+        env:
+          NODE_OPTIONS: --throw-deprecation
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: docker-digest-*.txt
+          merge-multiple: true
+          skip-decompress: true
+          digest-mismatch: error
+
+      - name: Verify raw digest transfer
+        run: cmp "$RUNNER_TEMP/docker-digest-0.txt" "$RUNNER_TEMP/digests/docker-digest-0.txt"
+
   # === DOCUMENTATION VALIDATION ===
   # Validate documentation files when docs change (hive-mind principle #12)
   validate-docs:
@@ -875,17 +904,12 @@ jobs:
       - name: Export image digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
+          INDEX: ${{ strategy.job-index }}
         run: |
-          mkdir -p /tmp/digests
-          touch "/tmp/digests/${DIGEST#sha256:}"
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/docker-digest-$INDEX.txt"
 
-      - name: Upload image digest
-        uses: actions/upload-artifact@v7
-        with:
-          name: docker-digest-${{ strategy.job-index }}
-          path: /tmp/digests/*
-          if-no-files-found: error
-          retention-days: 1
+      - *upload-digest
 
   docker-publish:
     name: Optional Docker Hub Publish
@@ -913,26 +937,25 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Download image digests
-        uses: actions/download-artifact@v8
-        env:
-          NODE_OPTIONS: --disable-warning=DEP0005
-        with:
-          path: /tmp/digests
-          pattern: docker-digest-*
-          merge-multiple: true
+      - *download-digests
 
       - name: Create multi-architecture manifest
-        working-directory: /tmp/digests
+        working-directory: ${{ runner.temp }}/digests
         env:
           IMAGE: ${{ needs.docker-publish-config.outputs.image }}
           VERSION: ${{ needs.docker-publish-config.outputs.version }}
         run: |
-          # One argument per digest. An array keeps the expansion explicit
-          # instead of relying on word splitting of a command substitution.
-          mapfile -t digests < <(printf "${IMAGE}@sha256:%s\n" *)
-          if [[ "${#digests[@]}" -ne 2 ]]; then
-            echo "Expected 2 platform digests, found ${#digests[@]}." >&2
+          digests=()
+          for file in docker-digest-*.txt; do
+            digest="$(cat "$file")"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "Invalid platform digest in $file" >&2
+              exit 1
+            fi
+            digests+=("$IMAGE@$digest")
+          done
+          if [[ "${#digests[@]}" -ne 2 || "${digests[0]}" == "${digests[1]}" ]]; then
+            echo "Expected two distinct platform digests." >&2
             exit 1
           fi
           docker buildx imagetools create \
