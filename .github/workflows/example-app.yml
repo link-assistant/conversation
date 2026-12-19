@@ -129,6 +129,8 @@ jobs:
 
       - name: Verify archive tools and native header downloads
         run: npm --prefix examples/universal-app run test:archives
+      - name: Verify ASAR packaging and temporary directory cleanup
+        run: node scripts/check-desktop-compat.mjs
 
       - name: Package Electron app
         shell: bash
