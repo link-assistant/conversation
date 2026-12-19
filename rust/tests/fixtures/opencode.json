@@ -7,7 +7,7 @@
       "text": "review <a> & \"b\"\nplease",
       "files": [{ "mime": "image/png", "url": "data:image/png;base64,AA==" }]
     },
-    { "type": "usage", "tokens": 7 },
+    { "type": "usage", "tokens": 7, "separators": "a\u0085b\u2028c\u2029d" },
     {
       "id": "a",
       "parentID": "u",

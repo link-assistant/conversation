@@ -4,7 +4,16 @@ import { validateConversation } from './conversation.js';
 
 export function encodeYaml(graph) {
   validateConversation(graph);
-  return stringify(graph, { aliasDuplicateObjects: false, lineWidth: 0 });
+  // libyaml normalizes a literal NEL even inside quoted strings.
+  return stringify(graph, {
+    aliasDuplicateObjects: false,
+    lineWidth: 0,
+    defaultStringType: 'QUOTE_DOUBLE',
+    blockQuote: false,
+  })
+    .replaceAll('\u0085', '\\u0085')
+    .replaceAll('\u2028', '\\u2028')
+    .replaceAll('\u2029', '\\u2029');
 }
 
 export function decodeYaml(text) {
@@ -79,6 +88,8 @@ export function decodeXml(text) {
     throw new Error('XML declarations and entities are not supported');
   }
   const parser = new DOMParser({
+    // XML 1.0 does not treat U+0085 or U+2028 inside JSON as line breaks.
+    normalizeLineEndings: (input) => input.replace(/\r\n?/g, '\n'),
     onError: (_, message) => {
       throw new Error(message);
     },
