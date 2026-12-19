@@ -87,6 +87,7 @@ describe('publishable package metadata', () => {
     expect(packageJson.files).toEqual([
       'bin/',
       'src/',
+      'rust/src/stores.py',
       'docs/CONVERSATION-FORMAT.md',
       'CHANGELOG.md',
       'LICENSE',

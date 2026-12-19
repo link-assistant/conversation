@@ -1,13 +1,24 @@
 use link_assistant_conversation::{
     Conversation, decode_binary, decode_lino, decode_xml, decode_yaml, encode_binary, encode_lino,
-    encode_xml, encode_yaml, export_jsonl, import_jsonl,
+    encode_xml, encode_yaml, export_jsonl, import_jsonl, import_store, ontology, replay,
 };
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 
 fn usage() -> &'static str {
-    "Usage:\n  link-assistant-conversation import <codex|claude> <session.jsonl> <archive.lino|archive.json|archive.yaml|archive.xml|archive.bin>\n  link-assistant-conversation export <codex|claude> <archive> <session.jsonl>\n  link-assistant-conversation convert <codex|claude> <codex|claude> <input.jsonl> <output.jsonl>\n  link-assistant-conversation transcode <archive> <archive>\n  link-assistant-conversation inspect <archive>\n\nAdd --force to replace an existing output file."
+    "Usage:
+  link-assistant-conversation import <agent> <source> <archive> [--session ID]
+  link-assistant-conversation export <agent|original> <archive> <session.jsonl>
+  link-assistant-conversation convert <agent> <agent|original> <source> <output.jsonl>
+  link-assistant-conversation transcode <archive> <archive>
+  link-assistant-conversation inspect <archive>
+  link-assistant-conversation replay <archive> [--until MESSAGE_ID]
+  link-assistant-conversation ontology <archive>
+Agents: codex, claude, opencode, agent, gemini, qwen, antigravity (agy)
+Archives: .json, .yaml, .yml, .xml, .lino, .bin
+
+Add --force to replace an existing output file."
 }
 
 fn extension(path: &str) -> Result<&str, String> {
@@ -57,6 +68,19 @@ fn write_output(path: &str, bytes: &[u8], force: bool) -> Result<(), String> {
     file.write_all(bytes).map_err(|e| e.to_string())
 }
 
+fn read_source(format: &str, input: &str) -> Result<Conversation, String> {
+    if Path::new(input).is_dir()
+        || matches!(
+            extension(input).unwrap_or("").to_ascii_lowercase().as_str(),
+            "db" | "sqlite" | "sqlite3"
+        )
+    {
+        return import_store(input, format, None);
+    }
+    let source = fs::read_to_string(input).map_err(|e| e.to_string())?;
+    import_jsonl(&source, format)
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
         println!("{}", usage());
@@ -70,8 +94,13 @@ fn run(args: &[String]) -> Result<(), String> {
     let args = if force { &args[..args.len() - 1] } else { args };
     match args {
         [command, format, input, output] if command == "import" => {
-            let source = fs::read_to_string(input).map_err(|e| e.to_string())?;
-            let graph = import_jsonl(&source, format)?;
+            let graph = read_source(format, input)?;
+            write_output(output, &archive_bytes(&graph, output)?, force)
+        }
+        [command, format, input, output, flag, id]
+            if command == "import" && flag == "--session" =>
+        {
+            let graph = import_store(input, format, Some(id))?;
             write_output(output, &archive_bytes(&graph, output)?, force)
         }
         [command, format, input, output] if command == "export" => {
@@ -79,8 +108,7 @@ fn run(args: &[String]) -> Result<(), String> {
             write_output(output, export_jsonl(&graph, format)?.as_bytes(), force)
         }
         [command, source_format, target_format, input, output] if command == "convert" => {
-            let source = fs::read_to_string(input).map_err(|e| e.to_string())?;
-            let graph = import_jsonl(&source, source_format)?;
+            let graph = read_source(source_format, input)?;
             write_output(
                 output,
                 export_jsonl(&graph, target_format)?.as_bytes(),
@@ -89,6 +117,18 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         [command, input, output] if command == "transcode" => {
             write_output(output, &archive_bytes(&read_graph(input)?, output)?, force)
+        }
+        [command, input] if command == "replay" => {
+            print!("{}", replay(&read_graph(input)?, None)?);
+            Ok(())
+        }
+        [command, input, flag, id] if command == "replay" && flag == "--until" => {
+            print!("{}", replay(&read_graph(input)?, Some(id))?);
+            Ok(())
+        }
+        [command, input] if command == "ontology" => {
+            print!("{}", ontology(&read_graph(input)?)?);
+            Ok(())
         }
         [command, input] if command == "inspect" => {
             let graph = read_graph(input)?;

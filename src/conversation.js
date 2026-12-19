@@ -672,3 +672,6 @@ export function decodeBinary(input) {
   validateConversation(graph);
   return graph;
 }
+
+export { importStore } from './stores.js';
+export { replay, ontology } from './continuation.js';

@@ -74,3 +74,10 @@ export declare function encodeYaml(graph: Conversation): string;
 export declare function decodeYaml(text: string): Conversation;
 export declare function encodeXml(graph: Conversation): string;
 export declare function decodeXml(text: string): Conversation;
+export declare function importStore(
+  path: string,
+  format: 'opencode' | 'agent',
+  sessionId?: string
+): Conversation;
+export declare function replay(graph: Conversation, until?: string): string;
+export declare function ontology(graph: Conversation): string;

@@ -1,8 +1,11 @@
 //! A portable, linked archive for agent conversations.
 
+mod continuation;
+pub use continuation::{ontology, replay};
 mod interchange;
 mod sessions;
 pub use interchange::{decode_xml, decode_yaml, encode_xml, encode_yaml};
+pub use sessions::import_store;
 
 use lino_objects_codec::{LinoValue, decode, encode};
 use serde::{Deserialize, Serialize};

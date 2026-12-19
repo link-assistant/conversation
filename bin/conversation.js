@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync, realpathSync, writeFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 
@@ -15,6 +15,9 @@ import {
   encodeLino,
   exportJsonl,
   importJsonl,
+  importStore,
+  replay,
+  ontology,
   messages,
   records,
   validateConversation,
@@ -23,11 +26,15 @@ import {
 function usage() {
   return [
     'Usage:',
-    '  conversation import <codex|claude> <session.jsonl> <archive.lino|archive.json|archive.yaml|archive.xml|archive.bin>',
-    '  conversation export <codex|claude> <archive> <session.jsonl>',
-    '  conversation convert <codex|claude> <codex|claude> <input.jsonl> <output.jsonl>',
+    '  conversation import <agent> <source> <archive> [--session ID]',
+    '  conversation export <agent|original> <archive> <session.jsonl>',
+    '  conversation convert <agent> <agent|original> <source> <output.jsonl>',
     '  conversation transcode <archive> <archive>',
     '  conversation inspect <archive>',
+    '  conversation replay <archive> [--until MESSAGE_ID]',
+    '  conversation ontology <archive>',
+    'Agents: codex, claude, opencode, agent, gemini, qwen, antigravity (agy)',
+    'Archives: .json, .yaml, .yml, .xml, .lino, .bin',
     '',
     'Add --force to replace an existing output file.',
   ].join('\n');
@@ -79,10 +86,40 @@ function writeOutput(path, data, force) {
   writeFileSync(path, data, { flag: force ? 'w' : 'wx' });
 }
 
+function readSource(format, path, session) {
+  if (
+    session !== undefined ||
+    statSync(path).isDirectory() ||
+    /\.(db|sqlite|sqlite3)$/i.test(path)
+  ) {
+    return importStore(path, format, session);
+  }
+  return importJsonl(readFileSync(path, 'utf8'), format);
+}
+
+function project(args, stdout) {
+  const [command, path, flag, id] = args;
+  if (
+    command === 'replay' &&
+    (args.length === 2 || (args.length === 4 && flag === '--until'))
+  ) {
+    stdout(replay(readGraph(path), id).trimEnd());
+    return true;
+  }
+  if (command === 'ontology' && args.length === 2) {
+    stdout(ontology(readGraph(path)).trimEnd());
+    return true;
+  }
+  return false;
+}
+
 function executeCommand(args, force, stdout) {
   const [command, first, second, third, fourth] = args;
-  if (command === 'import' && args.length === 4) {
-    const graph = importJsonl(readFileSync(second, 'utf8'), first);
+  if (
+    command === 'import' &&
+    (args.length === 4 || (fourth === '--session' && args.length === 6))
+  ) {
+    const graph = readSource(first, second, args[5]);
     writeOutput(third, archiveBytes(graph, third), force);
     return true;
   }
@@ -91,7 +128,7 @@ function executeCommand(args, force, stdout) {
     return true;
   }
   if (command === 'convert' && args.length === 5) {
-    const graph = importJsonl(readFileSync(third, 'utf8'), first);
+    const graph = readSource(first, third);
     writeOutput(fourth, exportJsonl(graph, second), force);
     return true;
   }
@@ -110,7 +147,7 @@ function executeCommand(args, force, stdout) {
     );
     return true;
   }
-  return false;
+  return project(args, stdout);
 }
 
 export function runCli(

@@ -370,3 +370,32 @@ pub(crate) fn originals(graph: &Conversation, format: &str) -> Result<String, St
     }
     Ok(output)
 }
+
+/// Import a single read-only SQLite or directory snapshot through the shared reader.
+pub fn import_store(
+    path: &str,
+    format: &str,
+    session_id: Option<&str>,
+) -> Result<Conversation, String> {
+    if !matches!(format, "agent" | "opencode") {
+        return Err("Expected an OpenCode or Agent store".into());
+    }
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let output = std::process::Command::new(python)
+        .args([
+            "-I",
+            "-c",
+            include_str!("stores.py"),
+            path,
+            session_id.unwrap_or(""),
+        ])
+        .output()
+        .map_err(|e| format!("Cannot run {python}: {e}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    import_session(
+        std::str::from_utf8(&output.stdout).map_err(|e| e.to_string())?,
+        format,
+    )
+}
