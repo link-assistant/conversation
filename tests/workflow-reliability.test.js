@@ -497,6 +497,32 @@ describe('manual release quality gates', () => {
     return context;
   }
 
+  it('defaults to checks without publishing, and refuses instant releases from feature branches', () => {
+    const workflow = readWorkflow('.github/workflows/release.yml');
+    expect(workflow).toContain("default: 'checks'");
+    expect(workflow).toContain('default: patch');
+    const context = getManualReleaseContext({ releaseMode: 'checks' });
+    const runs = (job) =>
+      evaluateWorkflowIf(
+        getMultilineIfExpression(getJobBlock(workflow, job)),
+        context
+      );
+    for (const job of [
+      'test-compilation',
+      'check-file-line-limits',
+      'lint',
+      'test',
+      'validate-docs',
+    ]) {
+      expect(runs(job)).toBe(true);
+    }
+    expect(runs('instant-release')).toBe(false);
+    expect(runs('changeset-pr')).toBe(false);
+    context.github.event.inputs.release_mode = 'instant';
+    context.github.ref = 'refs/heads/feature';
+    expect(runs('instant-release')).toBe(false);
+  });
+
   it('runs lint and tests before an instant manual release', () => {
     const workflow = readWorkflow('.github/workflows/release.yml');
     const lintJob = getJobBlock(workflow, 'lint');

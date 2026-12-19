@@ -56,7 +56,7 @@ describe('check-file-line-limits.sh scope', () => {
 
     expect(script).toContain('LIMIT=1500');
     expect(script).toContain('WARN_THRESHOLD=1350');
-    expect(script).toContain("EXTENSIONS='js|mjs|cjs|md|yml|yaml'");
+    expect(script).toContain("EXTENSIONS='js|mjs|cjs|rs|py|sh|md|yml|yaml'");
     expect(script).toContain('git ls-files -z');
     expect(script).toContain('git rev-parse --show-toplevel');
     expect(script).toContain('this check verified nothing');
@@ -141,6 +141,29 @@ describe('check-file-line-limits.sh', () => {
         expect(result.stdout).toContain(
           'The following files exceed the 1500 line limit:'
         );
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it('covers Rust, Python and shell files even without a final newline', () => {
+      const paths = [
+        'rust/src/lib.rs',
+        'rust/src/stores.py',
+        'scripts/check.sh',
+      ];
+      const root = createFixture(
+        Object.fromEntries(paths.map((file) => [file, 1500]))
+      );
+      try {
+        for (const file of paths) {
+          writeFileSync(path.join(root, file), `${lines(1500)}end`);
+        }
+        const result = runLineLimitCheck(root);
+        expect(result.status).toBe(1);
+        for (const file of paths) {
+          expect(result.stdout).toContain(`ERROR: ${file} has 1501 lines`);
+        }
       } finally {
         rmSync(root, { recursive: true, force: true });
       }

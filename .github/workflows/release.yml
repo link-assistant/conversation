@@ -15,7 +15,7 @@ on:
         description: 'Manual release mode'
         required: true
         type: choice
-        default: 'instant'
+        default: 'checks'
         options:
           - checks
           - instant
@@ -24,6 +24,7 @@ on:
         description: 'Manual release type'
         required: true
         type: choice
+        default: patch
         options:
           - patch
           - minor
@@ -98,8 +99,11 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     needs: [detect-changes]
     if: |
-      github.event_name == 'push' || github.event.action == 'ready_for_review' ||
-      needs.detect-changes.outputs.js-changed == 'true'
+      !cancelled() && (
+        github.event_name == 'push' || github.event.action == 'ready_for_review' ||
+        (github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'checks') ||
+        needs.detect-changes.outputs.js-changed == 'true'
+      )
     steps:
       - uses: actions/checkout@v6
         with:
@@ -119,9 +123,12 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     needs: [detect-changes]
     if: |
-      github.event_name == 'push' || github.event.action == 'ready_for_review' ||
-      needs.detect-changes.outputs.docs-changed == 'true' ||
-      needs.detect-changes.outputs.any-code-changed == 'true'
+      !cancelled() && (
+        github.event_name == 'push' || github.event.action == 'ready_for_review' ||
+        (github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'checks') ||
+        needs.detect-changes.outputs.docs-changed == 'true' ||
+        needs.detect-changes.outputs.any-code-changed == 'true'
+      )
     steps:
       - uses: actions/checkout@v6
         with:
@@ -251,6 +258,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Check npm tarball size
+        run: node scripts/check-npm-tarball-size.mjs
 
       - name: Run ESLint
         run: npm run lint:all -- --max-warnings 0
@@ -442,8 +452,11 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     needs: [detect-changes]
     if: |
-      github.event_name == 'push' || github.event.action == 'ready_for_review' ||
-      needs.detect-changes.outputs.docs-changed == 'true'
+      !cancelled() && (
+        github.event_name == 'push' || github.event.action == 'ready_for_review' ||
+        (github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'checks') ||
+        needs.detect-changes.outputs.docs-changed == 'true'
+      )
     steps:
       - uses: actions/checkout@v6
         with:
@@ -482,6 +495,18 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - name: Reject manual publication outside main
+        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'instant' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Select main for instant release or use checks for branch validation."
+          exit 1
+
+      - name: Audit locked dependencies before publishing
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release_mode == 'instant')
+        run: |
+          npm audit --package-lock-only --audit-level=low
+          npm audit --prefix examples/universal-app --package-lock-only --audit-level=low
 
       - name: Probe every release credential
         env:
@@ -1029,7 +1054,15 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          REQUIRED_SUCCESS_JOBS: release-preflight ${{ (github.event_name == 'push' || github.event.action == 'ready_for_review') && 'detect-changes test-compilation check-file-line-limits lint test validate-docs' || '' }}
+          REQUIRED_SUCCESS_JOBS: >-
+            release-preflight
+            ${{ github.event_name != 'workflow_dispatch' && 'detect-changes' || '' }}
+            ${{ github.event_name == 'pull_request' && 'version-check' || '' }}
+            ${{ (github.event_name == 'push' || github.event.action == 'ready_for_review' || inputs.release_mode == 'checks') && 'test-compilation check-file-line-limits lint test validate-docs' || '' }}
+            ${{ github.event_name == 'push' && 'release' || '' }}
+            ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.any-code-changed == 'true' && 'changeset-check lint test docker-build check-file-line-limits' || '' }}
+            ${{ inputs.release_mode == 'instant' && 'instant-release' || '' }}
+            ${{ inputs.release_mode == 'changeset-pr' && 'changeset-pr' || '' }}
           HEAD_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: bash scripts/check-pipeline-status.sh
