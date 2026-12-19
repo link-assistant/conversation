@@ -14,7 +14,6 @@
  * 4. If no PR found, simply don't display any PR link (no guessing)
  *
  * Uses link-foundation libraries:
- * - use-m: Dynamic package loading without package.json dependencies
  * - command-stream: Modern shell command execution with streaming support
  * - lino-arguments: Unified configuration from CLI args, env vars, and .lenv files
  *
@@ -32,7 +31,7 @@ import { bootstrapDependencies } from './bootstrap-dependencies.mjs';
 import { loadCommandStream, loadLinoArguments } from './use-module.mjs';
 
 // Import link-foundation libraries
-// Loaded through bootstrapDependencies: when the use-m CDN is unreachable,
+// Loaded through bootstrapDependencies: if an installed helper cannot load,
 // this script reports the failure and writes its outputs, and the process
 // does not die inside module initialisation.
 const [{ $ }, { makeConfig }] = await bootstrapDependencies([
@@ -99,7 +98,8 @@ try {
   const currentBody = releaseData.body || '';
 
   // Skip if already formatted (has shields.io badge image)
-  if (currentBody.includes('img.shields.io')) {
+  const npmBadge = buildNpmVersionBadge(packageName, version);
+  if (currentBody.includes(npmBadge)) {
     console.log('ℹ️ Release notes already formatted');
     process.exit(0);
   }
@@ -205,7 +205,6 @@ try {
 
   // Build formatted release notes
   const versionWithoutV = normalizeReleaseVersionForBadge(version);
-  const npmBadge = buildNpmVersionBadge(packageName, version);
 
   let formattedBody = `${cleanDescription}`;
 

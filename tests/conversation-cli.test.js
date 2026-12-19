@@ -1,15 +1,15 @@
-import { describe, expect, it } from 'test-anywhere';
+import { describe, expect } from 'test-anywhere';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { runCli } from '../bin/conversation.js';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly);
 
 describe('conversation CLI', () => {
-  it('imports to binary and exports to another agent format', () => {
-    if (typeof Deno !== 'undefined') {
-      return;
-    }
+  test('imports to binary and exports to another agent format', () => {
     const folder = mkdtempSync(join(tmpdir(), 'conversation-cli-'));
     const source = join(folder, 'source.jsonl');
     const archive = join(folder, 'archive.bin');

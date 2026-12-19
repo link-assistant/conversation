@@ -11,7 +11,6 @@
  * - Environment: JS_ROOT=<path>
  *
  * Uses link-foundation libraries:
- * - use-m: Dynamic package loading without package.json dependencies
  * - command-stream: Modern shell command execution with streaming support
  * - lino-arguments: Unified configuration from CLI args, env vars, and .lenv files
  */
@@ -27,10 +26,11 @@ import {
 } from './js-paths.mjs';
 import { bootstrapDependencies } from './bootstrap-dependencies.mjs';
 import { loadCommandStream, loadLinoArguments } from './use-module.mjs';
+import { runStrict } from './run-command.mjs';
 import { printUntrusted } from './github-actions-log.mjs';
 
 // Import link-foundation libraries
-// Loaded through bootstrapDependencies: when the use-m CDN is unreachable,
+// Loaded through bootstrapDependencies: if an installed helper cannot load,
 // this script reports the failure and writes its outputs, and the process
 // does not die inside module initialisation.
 const [{ $ }, { makeConfig }] = await bootstrapDependencies(
@@ -291,9 +291,7 @@ async function main() {
       await checkStagedFormatting();
 
       // Commit with version number as message
-      const commitMessage = newVersion;
-      const escapedMessage = commitMessage.replace(/"/g, '\\"');
-      await $`git commit -m "${escapedMessage}"`;
+      await runStrict('git', ['commit', '-m', newVersion]);
 
       // Push directly to main, rebasing and retrying if another main writer won
       // the race between this commit and the push, and landing the commit

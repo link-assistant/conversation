@@ -10,7 +10,6 @@
  * - Environment: JS_ROOT=<path>
  *
  * Uses link-foundation libraries:
- * - use-m: Dynamic package loading without package.json dependencies
  * - command-stream: Modern shell command execution with streaming support
  * - lino-arguments: Unified configuration from CLI args, env vars, and .lenv files
  *
@@ -24,7 +23,9 @@ import { getJsRoot, needsCd, parseJsRootConfig } from './js-paths.mjs';
 import { isPackageVersionPublished } from './npm-registry.mjs';
 import { readPackageInfo } from './package-info.mjs';
 import {
-  buildAuthFailureGuidance,
+  buildPublishFailureGuidance,
+  isPayloadTooLargeFailure,
+  PAYLOAD_TOO_LARGE_PATTERNS,
   isNonRetryableFailure,
 } from './publish-failure-classifier.mjs';
 import {
@@ -36,7 +37,7 @@ import { bootstrapDependencies } from './bootstrap-dependencies.mjs';
 import { loadCommandStream, loadLinoArguments } from './use-module.mjs';
 
 // Import link-foundation libraries
-// Loaded through bootstrapDependencies: when the use-m CDN is unreachable,
+// Loaded through bootstrapDependencies: if an installed helper cannot load,
 // this script reports the failure and writes its outputs, and the process
 // does not die inside module initialisation.
 const [{ $ }, { makeConfig }] = await bootstrapDependencies(
@@ -77,6 +78,7 @@ const originalCwd = process.cwd();
 // Patterns that indicate publish failure in changeset output
 // Guards against false positives in CI/CD output parsing.
 const FAILURE_PATTERNS = [
+  ...PAYLOAD_TOO_LARGE_PATTERNS,
   'packages failed to publish',
   'error occurred while publishing',
   'npm error code E',
@@ -211,15 +213,21 @@ async function runPublishCommand(shell, jsRoot, originalCwd) {
   const analysisError = analyzePublishResult(result, error);
   const output = [
     analysisError?.message || '',
+    error?.stdout || '',
+    error?.stderr || '',
     result?.stdout || '',
     result?.stderr || '',
   ].join('\n');
 
   if (analysisError) {
-    // Mark authentication / registry-configuration failures as non-retryable so
+    // Mark permanent registry failures as non-retryable so
     // the retry loop can fail fast with actionable guidance without burning
     // through MAX_RETRIES.
-    if (!isAlreadyPublishedError(output) && isNonRetryableFailure(output)) {
+    if (
+      isPayloadTooLargeFailure(output) ||
+      (!isAlreadyPublishedError(output) && isNonRetryableFailure(output))
+    ) {
+      analysisError.publishOutput = output;
       analysisError.nonRetryable = true;
     }
     return { success: false, error: analysisError, output };
@@ -288,10 +296,15 @@ async function main() {
     }
 
     console.error(`\u274C Publish failed: ${error.message}`);
-    // Authentication / registry-configuration errors will not be fixed by
+    // Permanent registry errors will not be fixed by
     // retrying, so print actionable guidance for the operator.
     if (error?.nonRetryable && !error?.verificationFailed) {
-      console.error(buildAuthFailureGuidance(packageName));
+      console.error(
+        buildPublishFailureGuidance(
+          packageName,
+          error.publishOutput || error.message
+        )
+      );
     }
     process.exit(1);
   } catch (error) {

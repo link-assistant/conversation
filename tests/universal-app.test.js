@@ -87,7 +87,12 @@ describe('universal React example app', () => {
     expect(workflow).toContain('npm run example:desktop:package');
     expect(workflow).toContain('actions/configure-pages@v6');
     expect(workflow).toContain('actions/upload-pages-artifact');
-    expect(workflow).toContain('actions/deploy-pages');
+    expect(workflow).toContain(
+      'node --throw-deprecation scripts/deploy-pages.mjs'
+    );
+    expect(workflow).toContain(
+      'pages-artifact-id: ${{ steps.pages-artifact.outputs.artifact_id }}'
+    );
     expect(workflow).toContain('EXAMPLE_APP_ENABLE_ANDROID_BUILD');
     expect(workflow).toContain('EXAMPLE_APP_ENABLE_IOS_BUILD');
   });
@@ -129,6 +134,9 @@ describe('universal React example app', () => {
       'git commit -m "chore(preview): regenerate example-app preview images [skip ci]"'
     );
 
+    expect(workflow).toContain("PREVIEW_DEPS_INSTALLED: 'true'");
+    expect(script).toContain("process.env.PREVIEW_DEPS_INSTALLED !== 'true'");
+    expect(script).not.toContain("runNpm(['install'");
     expect(script).toContain("from 'browser-commander'");
     expect(script).toContain("from 'playwright'");
     expect(script).toContain('docs/screenshots/example-app');

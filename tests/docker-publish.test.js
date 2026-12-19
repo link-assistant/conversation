@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'test-anywhere';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { itUnless, noPosixShell, sandboxed } from './helpers/skip.js';
 
 import { evaluateDockerPublishConfig } from '../scripts/check-docker-publish.mjs';
 
@@ -91,6 +95,8 @@ describe('optional Docker Hub publishing workflow', () => {
       'node scripts/wait-for-npm.mjs --release-version "${VERSION}"'
     );
     expect(buildJob).toContain('uses: ./.github/actions/publish-dockerhub');
+    expect(buildJob).toContain('- *upload-digest');
+    expect(manifestJob).toContain('- *download-digests');
     expect(manifestJob).toContain('docker buildx imagetools create');
     expect(manifestJob).toContain('--tag "${IMAGE}:latest"');
     expect(manifestJob).toContain('--tag "${IMAGE}:${VERSION}"');
@@ -140,18 +146,71 @@ describe('optional Docker Hub publishing workflow', () => {
     expect(releaseWorkflow).not.toContain('docker/setup-qemu-action');
   });
 
-  it('suppresses only DEP0005 warnings from download-artifact v8', () => {
+  it('transfers raw digest files and rejects integrity and deprecation errors', () => {
     const downloadSteps = getActionSteps(
       releaseWorkflow,
       'actions/download-artifact@v8'
     );
 
+    const uploadSteps = getActionSteps(
+      releaseWorkflow,
+      'actions/upload-artifact@v7'
+    );
+    expect(uploadSteps.length).toBeGreaterThan(0);
+    for (const step of uploadSteps) {
+      expect(step).toContain('archive: false');
+      expect(step).toContain('if-no-files-found: error');
+    }
     expect(downloadSteps.length).toBeGreaterThan(0);
     for (const step of downloadSteps) {
-      expect(step).toContain('NODE_OPTIONS: --disable-warning=DEP0005');
+      expect(step).toContain('NODE_OPTIONS: --throw-deprecation');
+      expect(step).toContain('skip-decompress: true');
+      expect(step).toContain('digest-mismatch: error');
     }
   });
 });
+
+itUnless(sandboxed, noPosixShell)(
+  'requires two distinct valid raw digests before invoking Docker',
+  () => {
+    const job = getWorkflowJob(releaseWorkflow, 'docker-publish');
+    const script = job
+      .split('Create multi-architecture manifest')[1]
+      .split('run: |')[1]
+      .split('      - name:')[0];
+    const dir = mkdtempSync(join(tmpdir(), 'manifest-'));
+    const first = `sha256:${'a'.repeat(64)}`;
+    const second = `sha256:${'b'.repeat(64)}`;
+    const run = () =>
+      spawnSync(
+        'bash',
+        ['-ec', `docker() { printf "%s\\n" "$@"; }\n${script}`],
+        {
+          cwd: dir,
+          env: { ...process.env, IMAGE: 'owner/app', VERSION: '1.0.0' },
+          encoding: 'utf8',
+        }
+      );
+    try {
+      writeFileSync(join(dir, 'docker-digest-0.txt'), `${first}\n`);
+      expect(run().status).toBe(1);
+      const file = join(dir, 'docker-digest-1.txt');
+      for (const invalid of [first, 'bad', `${first}\n${second}`]) {
+        writeFileSync(file, invalid);
+        expect(run().status).toBe(1);
+      }
+      writeFileSync(file, `${second}\n`);
+      const result = run();
+      expect(result.status).toBe(0);
+      expect(result.stdout.trim().split('\n').slice(-2)).toEqual([
+        `owner/app@${first}`,
+        `owner/app@${second}`,
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+);
 
 describe('Docker publish configuration', () => {
   it('keeps Docker publishing disabled until DOCKERHUB_IMAGE is configured', () => {

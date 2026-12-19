@@ -32,13 +32,13 @@ fn converts_claude_session_through_binary_archive() {
             .success()
     );
     assert!(fs::read_to_string(&output).unwrap().contains("Hello"));
-    assert!(
-        !Command::new(exe)
-            .args(["export", "codex"])
-            .arg(&archive)
-            .arg(&output)
-            .status()
-            .unwrap()
-            .success()
-    );
+    let duplicate = Command::new(exe)
+        .args(["export", "codex"])
+        .arg(&archive)
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(!duplicate.status.success());
+    assert!(!duplicate.stderr.is_empty());
+    assert!(fs::read_to_string(&output).unwrap().contains("Hello"));
 }

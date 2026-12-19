@@ -1,7 +1,7 @@
 /**
  * Tests for create-github-release.mjs CLI behavior.
- * Reproduces issue #49: failed gh api calls must not be reported as success.
- * Reproduces issue #52: release names should be human-readable titles.
+ * Failed gh api calls must not be reported as success.
+ * Release names should be human-readable titles.
  */
 
 import { describe, it, expect } from 'test-anywhere';
@@ -25,27 +25,16 @@ import {
   GITHUB_RELEASE_BODY_MAX_BYTES,
   parseArgs,
 } from '../scripts/create-github-release.mjs';
+import { itUnless, nodeOrBunOnly, windowsNodeCmd } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly, windowsNodeCmd);
 
 const scriptPath = fileURLToPath(
   new URL('../scripts/create-github-release.mjs', import.meta.url)
 );
-const isDenoRuntime = typeof Deno !== 'undefined';
-const isBunRuntime =
-  typeof process !== 'undefined' && Boolean(process.versions?.bun);
-const isNodeRuntime =
-  typeof process !== 'undefined' &&
-  Boolean(process.versions?.node) &&
-  !isBunRuntime &&
-  !isDenoRuntime;
-const isWindowsNodeRuntime = isNodeRuntime && process.platform === 'win32';
 const textEncoder = new globalThis.TextEncoder();
 // Node on Windows does not execute the .cmd gh fixture through spawnSync.
 // The injected-spawn tests below cover release result handling on that runner.
-const canRunCliFixtures =
-  !isDenoRuntime &&
-  !isWindowsNodeRuntime &&
-  typeof process !== 'undefined' &&
-  process.execPath;
 
 function prependPath(env, binPath) {
   const nextEnv = { ...env };
@@ -202,7 +191,7 @@ function getUtf8ByteLength(value) {
 }
 
 describe('create-github-release release note extraction', () => {
-  it('extracts notes for an exact version header instead of a prefix match', () => {
+  it('extracts notes for only an exact version header', () => {
     const changelog = `# Changelog
 
 ## 1.2.3
@@ -385,8 +374,8 @@ describe('create-github-release.mjs', () => {
     ).toEqual({ alreadyExists: true });
   });
 
-  if (canRunCliFixtures) {
-    it('passes release payload to gh api and reports success only on exit code 0', () => {
+  describe('CLI fixtures', () => {
+    test('passes release payload to gh api and reports success only on exit code 0', () => {
       const root = createFixture();
 
       try {
@@ -416,7 +405,7 @@ describe('create-github-release.mjs', () => {
       }
     });
 
-    it('auto-detects multi-language release tags and titles', () => {
+    test('auto-detects multi-language release tags and titles', () => {
       const root = createFixture({ jsRoot: 'js' });
 
       try {
@@ -436,7 +425,7 @@ describe('create-github-release.mjs', () => {
       }
     });
 
-    it('fails when gh api exits non-zero with an unexpected error', () => {
+    test('fails when gh api exits non-zero with an unexpected error', () => {
       const root = createFixture();
 
       try {
@@ -452,7 +441,7 @@ describe('create-github-release.mjs', () => {
       }
     });
 
-    it('treats already_exists as an explicit idempotent skip', () => {
+    test('treats already_exists as an explicit idempotent skip', () => {
       const root = createFixture();
 
       try {
@@ -467,5 +456,5 @@ describe('create-github-release.mjs', () => {
         rmSync(root, { recursive: true, force: true });
       }
     });
-  }
+  });
 });

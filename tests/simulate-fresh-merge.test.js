@@ -11,16 +11,14 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
+import { itUnless, nodeOrBunOnly, noPosixShell } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly, noPosixShell);
 
 const scriptPath = fileURLToPath(
   new URL('../scripts/simulate-fresh-merge.sh', import.meta.url)
 );
 const script = readFileSync(scriptPath, 'utf8');
-const isDenoRuntime = typeof Deno !== 'undefined';
-const canRunShellFixtures =
-  !isDenoRuntime &&
-  typeof process !== 'undefined' &&
-  process.platform !== 'win32';
 
 // A stand-in `git` whose fetch behaviour the test controls through a
 // counter file: the whole script runs hermetically, including its
@@ -90,11 +88,7 @@ describe('simulate-fresh-merge.sh', () => {
 });
 
 describe('simulate-fresh-merge.sh fetch retry', () => {
-  if (!canRunShellFixtures) {
-    return;
-  }
-
-  it('survives a transient fetch failure', () => {
+  test('survives a transient fetch failure', () => {
     const fake = createFakeGit({ failFirstFetches: 1 });
 
     try {
@@ -109,7 +103,7 @@ describe('simulate-fresh-merge.sh fetch retry', () => {
     }
   });
 
-  it('still fails when the base branch cannot be fetched at all', () => {
+  test('still fails when the base branch cannot be fetched at all', () => {
     const fake = createFakeGit({ failFirstFetches: 99 });
 
     try {

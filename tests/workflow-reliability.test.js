@@ -2,7 +2,11 @@ import { describe, it, expect } from 'test-anywhere';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const WORKFLOW_DIRECTORY = '.github/workflows';
-const SUPPORTED_CONCURRENCY_KEYS = new Set(['group', 'cancel-in-progress']);
+const SUPPORTED_CONCURRENCY_KEYS = new Set([
+  'group',
+  'cancel-in-progress',
+  'queue',
+]);
 
 function readWorkflow(filePath) {
   return readFileSync(filePath, 'utf8').replaceAll('\r\n', '\n');
@@ -93,6 +97,8 @@ function getMultilineIfExpression(jobBlock) {
 function evaluateWorkflowIf(expression, context) {
   const javaScriptExpression = expression
     .replaceAll('!cancelled()', '!context.cancelled')
+    .replaceAll('github.event.action', 'context.github.event.action')
+    .replaceAll('github.ref', 'context.github.ref')
     .replaceAll('github.event_name', 'context.github.event_name')
     .replaceAll(
       'github.event.inputs.release_mode',
@@ -129,11 +135,14 @@ function expectMainWriterConcurrency(jobBlock) {
 function expectCancellableCheckConcurrency(
   jobBlock,
   jobName,
-  matrixSuffix = '',
-  cancelInProgress = 'true'
+  matrixSuffix = ''
 ) {
   expect(jobBlock).toContain(
-    `    concurrency:\n      group: check-\${{ github.workflow }}-\${{ github.ref }}-${jobName}${matrixSuffix}\n      cancel-in-progress: ${cancelInProgress}`
+    `group: check-\${{ github.workflow }}-\${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || (github.event_name == 'push' && github.sha) || github.run_id }}-${
+      jobName
+    }${
+      matrixSuffix
+    }\n      cancel-in-progress: \${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}`
   );
 }
 
@@ -146,6 +155,7 @@ function createTestJobContext({
   return {
     cancelled: false,
     github: {
+      ref: 'refs/heads/main',
       event_name: eventName,
       event: {
         inputs: {
@@ -180,10 +190,39 @@ describe('workflow concurrency policy', () => {
       '      group: main-writer',
       '      cancel-in-progress: false',
       '      queue: max',
+      '      cancel-in-flight: true',
       '    steps: []',
     ].join('\n');
 
-    expect(getUnsupportedConcurrencyKeys(invalidWorkflow)).toEqual(['queue']);
+    expect(getUnsupportedConcurrencyKeys(invalidWorkflow)).toEqual([
+      'cancel-in-flight',
+    ]);
+  });
+
+  it('keeps every waiting main writer in the queue', () => {
+    // With the default `queue: single`, a third writer that starts waiting
+    // cancels the one already waiting, so a due release ends up cancelled.
+    const writers = [];
+
+    for (const workflowPath of listWorkflowPaths()) {
+      const blocks = readWorkflow(workflowPath).split(/\n {4}concurrency:\n/);
+
+      for (const block of blocks.slice(1)) {
+        const settings = block.split(/\n(?! {6})/)[0];
+
+        if (settings.includes('group: main-writer-')) {
+          writers.push(settings);
+          expect(settings).toContain('cancel-in-progress: false');
+          expect(settings).toContain('queue: max');
+        }
+        // GitHub rejects the workflow when a queue may also cancel.
+        if (settings.includes('queue: max')) {
+          expect(settings).not.toContain('cancel-in-progress: true');
+        }
+      }
+    }
+
+    expect(writers.length).toBe(8);
   });
 
   it('uses only keys supported by GitHub Actions', () => {
@@ -232,15 +271,13 @@ describe('workflow concurrency policy', () => {
       expectCancellableCheckConcurrency(
         getJobBlock(releaseWorkflow, jobName),
         jobName,
-        '',
-        "${{ github.ref != 'refs/heads/main' }}"
+        ''
       );
     }
     expectCancellableCheckConcurrency(
       getJobBlock(releaseWorkflow, 'test'),
       'test',
-      '-${{ matrix.runtime }}-${{ matrix.os }}',
-      "${{ github.ref != 'refs/heads/main' }}"
+      '-${{ matrix.runtime }}-${{ matrix.os }}'
     );
 
     for (const jobName of ['web-build', 'android-build', 'ios-build']) {
@@ -298,8 +335,8 @@ describe('workflow reliability policy', () => {
     expectOrdered(linksWorkflow, [
       '--exclude-path docs/case-studies',
       `--exclude-path ${viteSourceHtmlPath}`,
-      "'./**/*.md'",
-      "'./**/*.html'",
+      '--hidden',
+      '--extensions md,html',
     ]);
   });
 
@@ -460,13 +497,16 @@ describe('release workflow change gates', () => {
     'test',
     'validate-docs',
   ]) {
-    it(`skips ${jobName} for excluded-only pushes`, () => {
+    it(`runs ${jobName} even for excluded-only pushes`, () => {
       const workflow = readWorkflow('.github/workflows/release.yml');
       const job = getJobBlock(workflow, jobName);
       const condition = getMultilineIfExpression(job);
       const excludedOnlyPush = createTestJobContext({ eventName: 'push' });
 
-      expect(evaluateWorkflowIf(condition, excludedOnlyPush)).toBe(false);
+      expect(evaluateWorkflowIf(condition, excludedOnlyPush)).toBe(true);
+      const ready = createTestJobContext();
+      ready.github.event.action = 'ready_for_review';
+      expect(evaluateWorkflowIf(condition, ready)).toBe(true);
     });
   }
 });
@@ -489,6 +529,32 @@ describe('manual release quality gates', () => {
     context.needs.test = { result: testResult };
     return context;
   }
+
+  it('defaults to checks without publishing, and refuses instant releases from feature branches', () => {
+    const workflow = readWorkflow('.github/workflows/release.yml');
+    expect(workflow).toContain("default: 'checks'");
+    expect(workflow).toContain('default: patch');
+    const context = getManualReleaseContext({ releaseMode: 'checks' });
+    const runs = (job) =>
+      evaluateWorkflowIf(
+        getMultilineIfExpression(getJobBlock(workflow, job)),
+        context
+      );
+    for (const job of [
+      'test-compilation',
+      'check-file-line-limits',
+      'lint',
+      'test',
+      'validate-docs',
+    ]) {
+      expect(runs(job)).toBe(true);
+    }
+    expect(runs('instant-release')).toBe(false);
+    expect(runs('changeset-pr')).toBe(false);
+    context.github.event.inputs.release_mode = 'instant';
+    context.github.ref = 'refs/heads/feature';
+    expect(runs('instant-release')).toBe(false);
+  });
 
   it('runs lint and tests before an instant manual release', () => {
     const workflow = readWorkflow('.github/workflows/release.yml');

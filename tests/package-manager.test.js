@@ -4,6 +4,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly);
 
 const scriptPath = fileURLToPath(
   new URL('../scripts/check-package-manager.mjs', import.meta.url)
@@ -12,7 +15,6 @@ const releaseWorkflow = readFileSync('.github/workflows/release.yml', 'utf8');
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 // The guard fixtures spawn node and write outside the sandbox, which the
 // Deno leg's `--allow-read`-only test run cannot do.
-const canRunGuardFixtures = typeof Deno === 'undefined';
 
 function createFixture(pkg, extraFiles = []) {
   const root = path.join(
@@ -43,11 +45,7 @@ describe('package.json declares the package manager', () => {
 });
 
 describe('check-package-manager.mjs', () => {
-  it('passes on this repository', () => {
-    if (!canRunGuardFixtures) {
-      return;
-    }
-
+  test('passes on this repository', () => {
     const result = runGuard(process.cwd());
 
     expect(result.status).toBe(0);
@@ -56,11 +54,7 @@ describe('check-package-manager.mjs', () => {
     expect(result.stderr).toContain('deno.lock');
   });
 
-  it('fails when neither packageManager nor devEngines is declared', () => {
-    if (!canRunGuardFixtures) {
-      return;
-    }
-
+  test('fails when neither packageManager nor devEngines is declared', () => {
     const root = createFixture({ name: 'fixture' });
 
     try {
@@ -75,11 +69,7 @@ describe('check-package-manager.mjs', () => {
     }
   });
 
-  it('fails on a declaration naming a manager the flow cannot use', () => {
-    if (!canRunGuardFixtures) {
-      return;
-    }
-
+  test('fails on a declaration naming a manager the flow cannot use', () => {
     const root = createFixture({
       name: 'fixture',
       devEngines: { packageManager: { name: 'bun' } },
@@ -95,11 +85,7 @@ describe('check-package-manager.mjs', () => {
     }
   });
 
-  it('parses a versioned packageManager field', () => {
-    if (!canRunGuardFixtures) {
-      return;
-    }
-
+  test('parses a versioned packageManager field', () => {
     const root = createFixture({
       name: 'fixture',
       packageManager: 'npm@10.9.1',
@@ -115,11 +101,7 @@ describe('check-package-manager.mjs', () => {
     }
   });
 
-  it('warns but passes when a foreign lockfile sits under a declaration', () => {
-    if (!canRunGuardFixtures) {
-      return;
-    }
-
+  test('warns but passes when a foreign lockfile sits under a declaration', () => {
     const root = createFixture(
       { name: 'fixture', devEngines: { packageManager: { name: 'npm' } } },
       ['bun.lock', 'deno.lock']
@@ -137,11 +119,7 @@ describe('check-package-manager.mjs', () => {
     }
   });
 
-  it('fails and names the lockfile when a foreign lockfile has no declaration', () => {
-    if (!canRunGuardFixtures) {
-      return;
-    }
-
+  test('fails and names the lockfile when a foreign lockfile has no declaration', () => {
     const root = createFixture({ name: 'fixture' }, ['deno.lock']);
 
     try {

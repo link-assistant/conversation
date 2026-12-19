@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Regenerate the example-app preview screenshots that ship with this
- * template (issue #62). Drives the built static bundle through a Chromium
+ * template. Drives the built static bundle through a Chromium
  * controlled by `browser-commander` so the README/site images always reflect
- * the current UI rather than a hand-captured snapshot.
+ * the current UI.
  *
  * Outputs:
  *   - docs/screenshots/example-app/example-app-{en,ru}-{light,dark}.png
@@ -14,7 +14,6 @@
  *   PREVIEW_VERBOSE=1 node scripts/update-preview-images.mjs
  *   node scripts/update-preview-images.mjs --skip-build   # reuse existing dist
  *
- * Pattern reused from konard/vk-bot-desktop#52 (closes konard/vk-bot-desktop#51).
  * The matrix is sized to demonstrate locale × theme variation even when the
  * shipped example app does not yet have i18n or a theme toggle: downstream
  * forks that add either get fresh per-cell screenshots without touching this
@@ -112,17 +111,10 @@ function runNpm(args, cwd) {
 }
 
 async function ensureExampleAppBuild() {
-  // The example app keeps its own lockfile under examples/universal-app so a
-  // top-level `npm ci` does not install vite/react. Make sure it is present
-  // before invoking `vite build`.
-  const distHasIndex = await stat(
-    path.resolve(exampleAppDistDir, 'index.html')
-  ).catch(() => null);
-  if (!distHasIndex) {
-    await runNpm(['ci'], exampleAppRoot).catch(async () => {
-      // `npm ci` requires package-lock.json to match. Fall back to install.
-      await runNpm(['install', '--no-audit', '--no-fund'], exampleAppRoot);
-    });
+  // CI has already installed the app under its own step budget. A local
+  // build must also honor the lock and surface a failed install.
+  if (process.env.PREVIEW_DEPS_INSTALLED !== 'true') {
+    await runNpm(['ci', '--no-audit', '--no-fund'], exampleAppRoot);
   }
   await runNpm(['run', 'build'], exampleAppRoot);
 }

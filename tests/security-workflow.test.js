@@ -50,15 +50,15 @@ describe('security workflow', () => {
     expect(workflow).toContain('  workflow_dispatch:');
   });
 
-  it('analyzes JavaScript and GitHub Actions with CodeQL', () => {
+  it('analyzes JavaScript, GitHub Actions, Python and Rust with CodeQL', () => {
     const codeql = getJobBlock('codeql');
 
     expect(codeql).toContain('    timeout-minutes: 30');
     expect(codeql).toContain(
-      '      group: check-${{ github.workflow }}-${{ github.ref }}-codeql-${{ matrix.language }}\n      cancel-in-progress: true'
+      "github.run_id }}-codeql-${{ matrix.language }}\n      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}"
     );
     expect(codeql).toContain(
-      '        language: [javascript-typescript, actions]'
+      '        language: [javascript-typescript, actions, python, rust]'
     );
     expect(codeql).toContain('      actions: read');
     expect(codeql).toContain('      security-events: write');
@@ -67,9 +67,12 @@ describe('security workflow', () => {
     expect(codeql).toContain('languages: ${{ matrix.language }}');
     expect(codeql).toContain('uses: github/codeql-action/autobuild@v4');
     expect(codeql).toContain('uses: github/codeql-action/analyze@v4');
+    expect(codeql).toContain(
+      'node scripts/check-codeql-results.mjs codeql-results'
+    );
   });
 
-  it('rejects high-severity dependency changes only on pull requests', () => {
+  it('rejects vulnerable dependency changes only on pull requests', () => {
     const dependencyReview = getJobBlock('dependency-review');
 
     expect(dependencyReview).toContain(
@@ -77,19 +80,25 @@ describe('security workflow', () => {
     );
     expect(dependencyReview).toContain('    timeout-minutes: 10');
     expect(dependencyReview).toContain(
-      '      group: check-${{ github.workflow }}-${{ github.ref }}-dependency-review\n      cancel-in-progress: true'
+      "github.run_id }}-dependency-review\n      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}"
     );
     expect(dependencyReview).toContain('      pull-requests: write');
     expect(dependencyReview).toContain(
       'uses: actions/dependency-review-action@v5'
     );
-    expect(dependencyReview).toContain('          fail-on-severity: high');
+    expect(dependencyReview).toContain('          fail-on-severity: low');
     expect(dependencyReview).toContain(
       '          comment-summary-in-pr: on-failure'
     );
   });
 
-  it('fails closed on high-severity advisories in every npm lock', () => {
+  it('fails on Cargo advisories and warnings, including yanked crates', () => {
+    expect(getJobBlock('cargo-audit')).toContain(
+      'cargo audit --file rust/Cargo.lock --deny warnings'
+    );
+    expect(getJobBlock('pipeline-status')).toContain('- cargo-audit');
+  });
+  it('fails closed on advisories in every npm lock', () => {
     const audit = getJobBlock('npm-audit');
     const directoryList = audit.match(/directory: \[([^\]]+)\]/)?.[1] ?? '';
     const auditedLocks = directoryList
@@ -109,7 +118,7 @@ describe('security workflow', () => {
     expect(audit).toContain('node-version: 24');
     expect(audit).toContain('working-directory: ${{ matrix.directory }}');
     expect(audit).toContain(
-      'run: npm audit --package-lock-only --audit-level=high'
+      'run: npm audit --package-lock-only --audit-level=low'
     );
   });
 });

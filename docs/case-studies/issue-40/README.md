@@ -36,7 +36,7 @@ All investigation artifacts are stored in this directory:
 | `data/rust-template-file-tree.txt`                  | Full file tree snapshot for the Rust template                       |
 | `data/rust-cicd-files.txt`                          | Rust template CI/CD and script file list                            |
 | `rust-template/release.yml`                         | Rust template release workflow snapshot                             |
-| `rust-template/create-github-release.rs`            | Rust template release creation script snapshot                      |
+| `rust-template/create-github-release.rs.txt`        | Rust template release creation script snapshot                      |
 
 ## Timeline
 

@@ -1,8 +1,10 @@
 /* eslint local/no-changelog-comments: "off" */
 
-import { describe, it, expect } from 'test-anywhere';
+import { describe, expect } from 'test-anywhere';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
 
-const isDenoRuntime = typeof Deno !== 'undefined';
+const test = itUnless(nodeOrBunOnly);
+
 let lintDependencies;
 
 async function getLintDependencies() {
@@ -55,15 +57,7 @@ async function ruleMessages(code, options) {
 }
 
 describe('no-changelog-comments ESLint rule', () => {
-  if (isDenoRuntime) {
-    it('uses Node or Bun for ESLint Linter fixtures', () => {
-      expect(isDenoRuntime).toBe(true);
-    });
-
-    return;
-  }
-
-  it('reports comments, strings, and template literal text that describe change history', async () => {
+  test('reports comments, strings, and template literal text that describe change history', async () => {
     const messages = await ruleMessages(`
 // previously this returned null
 const cliText = 'renamed from build to release';
@@ -75,7 +69,7 @@ const templateText = \`now uses release notes instead of raw commits\`;
     expect(messages[0].message).toContain('current behavior');
   });
 
-  it('detects Russian, Chinese, and Hindi history markers without ASCII word boundaries', async () => {
+  test('detects Russian, Chinese, and Hindi history markers without ASCII word boundaries', async () => {
     const messages = await ruleMessages(`
 // раньше был другой путь
 const ru = 'теперь используем новый путь';
@@ -86,7 +80,7 @@ const hi = 'नाम बदला';
     expect(messages.length).toBe(4);
   });
 
-  it('does not report present-tense timing or state descriptions', async () => {
+  test('does not report present-tense timing or state descriptions', async () => {
     const messages = await ruleMessages(`
 // after we start the server, not before
 const label = 'start now';
@@ -96,7 +90,7 @@ const note = 'no longer needed at this point';
     expect(messages.length).toBe(0);
   });
 
-  it('honors language, string, allowlist, and date options', async () => {
+  test('honors language, string, allowlist, and date options', async () => {
     expect(
       (
         await ruleMessages(`const ru = 'теперь используем новый путь';`, {

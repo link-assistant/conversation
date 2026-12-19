@@ -4,6 +4,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
+import { itUnless, nodeOrBunOnly, noPosixShell } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly, noPosixShell);
 
 const workflow = readFileSync(
   '.github/workflows/release.yml',
@@ -16,6 +19,7 @@ const workflowNames = [
   'workflows.yml',
   'example-app.yml',
   'conversation.yml',
+  'rerun-unacquired.yml',
 ];
 const gatedWorkflows = Object.fromEntries(
   workflowNames.map((name) => [
@@ -29,10 +33,6 @@ const scriptPath = fileURLToPath(
 const concurrencyReaderPath = fileURLToPath(
   new URL('../scripts/read-job-cancel-in-progress.sh', import.meta.url)
 );
-const canRunBash =
-  typeof Deno === 'undefined' &&
-  typeof process !== 'undefined' &&
-  process.platform !== 'win32';
 
 function listWorkflowJobs(source) {
   const jobsStart = source.indexOf('\njobs:\n');
@@ -87,6 +87,9 @@ function runGate(needs, extraEnv = {}) {
     encoding: 'utf8',
     env: {
       ...process.env,
+      GITHUB_EVENT_NAME: 'pull_request',
+      GITHUB_EVENT_PATH: '',
+      REQUIRED_SUCCESS_JOBS: '',
       NEEDS_JSON: JSON.stringify(needs),
       ...extraEnv,
     },
@@ -121,12 +124,12 @@ describe('pipeline status gate', () => {
   it('does not cancel superseded jobs on main', () => {
     expect(workflow).not.toContain('      cancel-in-progress: true');
     expect(workflow).toContain(
-      "      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}"
+      "      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}"
     );
   });
 
-  if (canRunBash) {
-    it('passes when jobs succeeded or were skipped', () => {
+  describe('CLI fixtures', () => {
+    test('passes when jobs succeeded or were skipped', () => {
       const result = runGate({
         lint: { result: 'success' },
         release: { result: 'skipped' },
@@ -137,7 +140,7 @@ describe('pipeline status gate', () => {
       expect(result.stdout).toContain('Cancelled jobs: <none>');
     });
 
-    it('fails for a failed job on every ref', () => {
+    test('fails for a failed job on every ref', () => {
       const result = runGate({ lint: { result: 'failure' } });
 
       expect(result.status).toBe(1);
@@ -146,20 +149,20 @@ describe('pipeline status gate', () => {
       );
     });
 
-    it('fails for a cancelled job on main', () => {
+    test('fails for a cancelled job on main', () => {
       const result = runGate({ release: { result: 'cancelled' } });
 
       expect(result.status).toBe(1);
       expect(result.stdout).toContain('Pipeline has cancelled jobs::release');
     });
 
-    it('fails closed for a cancellation without branch and workflow context', () => {
+    test('fails closed for a cancellation without branch and workflow context', () => {
       const result = runGate({ test: { result: 'cancelled' } });
 
       expect(result.status).toBe(1);
       expect(result.stdout).toContain('Pipeline has cancelled jobs::test');
     });
-  }
+  });
 });
 
 describe('pipeline status gate in every workflow', () => {
@@ -238,8 +241,18 @@ describe('pipeline status gate in every workflow', () => {
 describe('pipeline status supersede detection', () => {
   const cancelled = { lint: { result: 'cancelled' } };
 
-  if (canRunBash) {
-    it('errors when main is at the run commit (a genuine overrun)', () => {
+  describe('CLI fixtures', () => {
+    test('rejects missing and skipped required jobs', () => {
+      for (const needs of [
+        { other: { result: 'success' } },
+        { lint: { result: 'skipped' } },
+      ]) {
+        const result = runGate(needs, { REQUIRED_SUCCESS_JOBS: 'lint' });
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain('Required checks did not run::lint');
+      }
+    });
+    test('errors when main is at the run commit (a genuine overrun)', () => {
       const result = runGate(cancelled, {
         RUN_SHA: 'aaa111',
         BRANCH_HEAD_SHA: 'aaa111',
@@ -249,26 +262,34 @@ describe('pipeline status supersede detection', () => {
       expect(result.stdout).toContain('Pipeline has cancelled jobs::lint');
     });
 
-    it('warns only when a moved branch could cancel that exact job', () => {
-      const result = runGate(
-        { 'link-checker': { result: 'cancelled' } },
-        {
-          RUN_SHA: 'aaa111',
-          BRANCH_HEAD_SHA: 'bbb222',
-          WORKFLOW_FILE: '.github/workflows/links.yml',
-        }
-      );
+    test('warns only when a moved branch could cancel that exact job', () => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'event-'));
+      try {
+        const event = path.join(dir, 'event.json');
+        writeFileSync(event, JSON.stringify({ action: 'synchronize' }));
+        const result = runGate(
+          { 'link-checker': { result: 'cancelled' } },
+          {
+            RUN_SHA: 'aaa111',
+            BRANCH_HEAD_SHA: 'bbb222',
+            GITHUB_EVENT_PATH: event,
+            WORKFLOW_FILE: '.github/workflows/links.yml',
+          }
+        );
 
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain(
-        'Cancelled jobs in a superseded run::link-checker'
-      );
-      expect(result.stdout).toContain(
-        'This run tests aaa111; main is at bbb222.'
-      );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          'Cancelled jobs in a superseded run::link-checker'
+        );
+        expect(result.stdout).toContain(
+          'This run tests aaa111; main is at bbb222.'
+        );
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
-    it('does not excuse a non-cancellable job after the branch moves', () => {
+    test('does not excuse a non-cancellable job after the branch moves', () => {
       const result = runGate(
         { 'docker-publish': { result: 'cancelled' } },
         {
@@ -285,7 +306,7 @@ describe('pipeline status supersede detection', () => {
       );
     });
 
-    it('fails closed when cancel-in-progress is an expression', () => {
+    test('fails closed when cancel-in-progress is an expression', () => {
       const result = runGate(cancelled, {
         RUN_SHA: 'aaa111',
         BRANCH_HEAD_SHA: 'bbb222',
@@ -296,7 +317,7 @@ describe('pipeline status supersede detection', () => {
       expect(result.stdout).toContain('expression or otherwise unreadable');
     });
 
-    it('errors when the branch head cannot be resolved', () => {
+    test('errors when the branch head cannot be resolved', () => {
       const result = runGate(cancelled, {
         RUN_SHA: 'aaa111',
         GIT_REMOTE: 'no-such-remote',
@@ -307,19 +328,19 @@ describe('pipeline status supersede detection', () => {
       expect(result.stdout).toContain('Pipeline has cancelled jobs::lint');
     });
 
-    it('errors without a network call when RUN_SHA is missing', () => {
+    test('errors without a network call when RUN_SHA is missing', () => {
       const result = runGate(cancelled);
 
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('RUN_SHA is unset');
       expect(result.stdout).toContain('Pipeline has cancelled jobs::lint');
     });
-  }
+  });
 });
 
 describe('effective job cancellation policy reader', () => {
-  if (canRunBash) {
-    it('distinguishes literal, inherited, absent, missing, and expression values', () => {
+  describe('CLI fixtures', () => {
+    test('distinguishes literal, inherited, absent, missing, and expression values', () => {
       const root = mkdtempSync(path.join(tmpdir(), 'cancel-policy-'));
       const workflowPath = path.join(root, 'fixture.yml');
       writeFileSync(
@@ -373,7 +394,7 @@ describe('effective job cancellation policy reader', () => {
       }
     });
 
-    it('reports none when neither job nor workflow declares concurrency', () => {
+    test('reports none when neither job nor workflow declares concurrency', () => {
       const root = mkdtempSync(path.join(tmpdir(), 'cancel-policy-'));
       const workflowPath = path.join(root, 'fixture.yml');
       writeFileSync(
@@ -397,5 +418,5 @@ describe('effective job cancellation policy reader', () => {
         rmSync(root, { recursive: true, force: true });
       }
     });
-  }
+  });
 });

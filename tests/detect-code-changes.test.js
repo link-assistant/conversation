@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'test-anywhere';
+import { describe, expect } from 'test-anywhere';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import {
@@ -11,13 +11,13 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly);
 
 const scriptPath = fileURLToPath(
   new URL('../scripts/detect-code-changes.mjs', import.meta.url)
 );
-const isDenoRuntime = typeof Deno !== 'undefined';
-const canRunCliFixtures =
-  !isDenoRuntime && typeof process !== 'undefined' && process.execPath;
 
 function runGit(root, args) {
   const result = spawnSync('git', args, {
@@ -118,8 +118,8 @@ function runDetectCodeChanges(root, eventName) {
 }
 
 describe('detect-code-changes CLI', () => {
-  if (canRunCliFixtures) {
-    it('detects code introduced by a real merge commit pushed to main', () => {
+  describe('CLI fixtures', () => {
+    test('detects code introduced by a real merge commit pushed to main', () => {
       const root = createMergeCommitFixture();
 
       try {
@@ -134,7 +134,7 @@ describe('detect-code-changes CLI', () => {
       }
     });
 
-    it('keeps pull request merge commits scoped to the PR head commit diff', () => {
+    test('keeps pull request merge commits scoped to the PR head commit diff', () => {
       const root = createMergeCommitFixture();
 
       try {
@@ -155,7 +155,7 @@ describe('detect-code-changes CLI', () => {
         'dev/log/repro.js',
         'docs/case-studies/issue-113/repro.md',
       ]) {
-        it(`ignores ${filePath} changes on ${eventName}`, () => {
+        test(`ignores ${filePath} changes on ${eventName}`, () => {
           const root = createChangeFixture(filePath, eventName);
 
           try {
@@ -176,10 +176,17 @@ describe('detect-code-changes CLI', () => {
     }
 
     for (const [filePath, expectedOutput] of [
+      ['rust/src/lib.rs', 'any-code-changed=true\n'],
+      ['rust/src/stores.py', 'any-code-changed=true\n'],
+      ['Dockerfile', 'any-code-changed=true\n'],
+      ['deno.lock', 'any-code-changed=true\n'],
+      ['scripts/check.sh', 'any-code-changed=true\n'],
+      ['rust/Cargo.toml', 'any-code-changed=true\n'],
+      ['.husky/pre-commit', 'any-code-changed=true\n'],
       ['src/relevant.mjs', 'js-changed=true\n'],
       ['docs/relevant.md', 'docs-changed=true\n'],
     ]) {
-      it(`keeps detecting non-ignored ${filePath} changes`, () => {
+      test(`keeps detecting non-ignored ${filePath} changes`, () => {
         const root = createChangeFixture(filePath, 'push');
 
         try {
@@ -204,7 +211,7 @@ describe('detect-code-changes CLI', () => {
         'js/dev/log/repro.js',
         'js/docs/case-studies/issue-141/repro.md',
       ]) {
-        it(`ignores ${filePath} changes on ${eventName} in the multi-language layout`, () => {
+        test(`ignores ${filePath} changes on ${eventName} in the multi-language layout`, () => {
           const root = createChangeFixture(filePath, eventName, {
             packageRoot: 'js',
           });
@@ -228,7 +235,7 @@ describe('detect-code-changes CLI', () => {
       ['js/docs/relevant.md', ['docs-changed=true\n']],
       ['.github/workflows/ci.yml', ['any-code-changed=true\n']],
     ]) {
-      it(`keeps detecting ${filePath} changes in the multi-language layout`, () => {
+      test(`keeps detecting ${filePath} changes in the multi-language layout`, () => {
         const root = createChangeFixture(filePath, 'push', {
           packageRoot: 'js',
         });
@@ -246,7 +253,7 @@ describe('detect-code-changes CLI', () => {
       });
     }
 
-    it('ignores changes belonging to another language package', () => {
+    test('ignores changes belonging to another language package', () => {
       const root = createChangeFixture('rust/Cargo.toml', 'push', {
         packageRoot: 'js',
       });
@@ -261,7 +268,7 @@ describe('detect-code-changes CLI', () => {
         rmSync(root, { force: true, recursive: true });
       }
     });
-  }
+  });
 });
 
 // A pull request can carry several commits, and a superseded run may never
@@ -372,8 +379,8 @@ function pushRangeEnv(baseSha, beforeSha, afterSha, port) {
 }
 
 describe('detect-code-changes push ranges', () => {
-  if (canRunCliFixtures) {
-    it('covers the whole push when the previous head passed', async () => {
+  describe('CLI fixtures', () => {
+    test('covers the whole push when the previous head passed', async () => {
       const fixture = createMultiCommitFixture();
       const { server, port, requests } = await startStubApi((req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -389,7 +396,7 @@ describe('detect-code-changes push ranges', () => {
         expect(status).toBe(0);
         expect(outputs).toContain('js-changed=true\n');
         expect(requests).toEqual([
-          `/repos/owner/repo/actions/workflows/release.yml/runs?head_sha=${fixture.baseSha}&status=success&per_page=1`,
+          `/repos/owner/repo/actions/workflows/release.yml/runs?head_sha=${fixture.baseSha}&event=pull_request&status=success&per_page=1`,
         ]);
       } finally {
         server.close();
@@ -397,7 +404,7 @@ describe('detect-code-changes push ranges', () => {
       }
     });
 
-    it('widens to the full PR diff when the previous head never passed', async () => {
+    test('widens to the full PR diff when the previous head never passed', async () => {
       const fixture = createMultiCommitFixture();
       const { server, port, requests } = await startStubApi((req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -420,7 +427,7 @@ describe('detect-code-changes push ranges', () => {
       }
     });
 
-    it('widens when the lookup fails', async () => {
+    test('widens when the lookup fails', async () => {
       const fixture = createMultiCommitFixture();
       const { server, port } = await startStubApi((req, res) => {
         res.writeHead(403, { 'content-type': 'application/json' });
@@ -441,7 +448,7 @@ describe('detect-code-changes push ranges', () => {
       }
     });
 
-    it('keeps the push range when the lookup fails with no base SHA', async () => {
+    test('keeps the push range when the lookup fails with no base SHA', async () => {
       const fixture = createMultiCommitFixture();
       const { server, port } = await startStubApi((req, res) => {
         res.writeHead(403, { 'content-type': 'application/json' });
@@ -467,7 +474,7 @@ describe('detect-code-changes push ranges', () => {
       }
     });
 
-    it('skips the lookup entirely without push SHAs', async () => {
+    test('skips the lookup entirely without push SHAs', async () => {
       const fixture = createMultiCommitFixture();
       const { server, port, requests } = await startStubApi((req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -497,5 +504,5 @@ describe('detect-code-changes push ranges', () => {
         rmSync(fixture.root, { force: true, recursive: true });
       }
     });
-  }
+  });
 });

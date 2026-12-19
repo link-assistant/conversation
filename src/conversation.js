@@ -331,7 +331,9 @@ function parseJsonl(text) {
       }
       return [record];
     } catch (error) {
-      throw new Error(`Invalid JSONL at line ${index + 1}: ${error.message}`);
+      throw new Error(`Invalid JSONL at line ${index + 1}: ${error.message}`, {
+        cause: error,
+      });
     }
   });
 }

@@ -189,10 +189,11 @@ async function previousHeadWasTested(beforeSha) {
   const endpoint =
     `${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/` +
     `${repository}/actions/workflows/${workflowFile}/runs` +
-    `?head_sha=${beforeSha}&status=success&per_page=1`;
+    `?head_sha=${beforeSha}&event=pull_request&status=success&per_page=1`;
 
   try {
     const response = await fetch(endpoint, {
+      signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: 'application/vnd.github+json',
@@ -359,10 +360,14 @@ async function detectChanges() {
   }
   console.log('');
 
-  const codeFileExtensionPattern = /\.(mjs|cjs|js|json|yml|yaml)$/;
+  const codeFileExtensionPattern =
+    /\.(mjs|cjs|js|json|yml|yaml|sh|rs|py|toml|lock)$/;
   const anyCodeChanged = codeChangedFiles.some(
     (file) =>
-      codeFileExtensionPattern.test(file) || file.startsWith(workflowPathPrefix)
+      codeFileExtensionPattern.test(file) ||
+      file.startsWith(workflowPathPrefix) ||
+      file.startsWith('.husky/') ||
+      file === 'Dockerfile'
   );
   setOutput('any-code-changed', anyCodeChanged ? 'true' : 'false');
 

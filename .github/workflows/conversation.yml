@@ -4,13 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   # Retries a crates.io publish (for example right after the trusted
   # publisher or a token fallback secret was configured).
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
 
 jobs:
   rust-and-cross-language:
@@ -25,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
 
       - name: Install JavaScript dependencies
         run: npm ci
@@ -34,10 +39,19 @@ jobs:
         run: cargo fmt --manifest-path rust/Cargo.toml --check
 
       - name: Lint Rust
-        run: cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+        run: |
+          set -o pipefail
+          cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log"
+          if grep -Eq '^warning(:|\[)' "$RUNNER_TEMP/clippy.log"; then
+            echo "::error::Cargo reported a manifest or dependency warning"
+            exit 1
+          fi
 
       - name: Test Rust
-        run: cargo test --manifest-path rust/Cargo.toml
+        run: cargo test --locked --manifest-path rust/Cargo.toml
+
+      - name: Check the Python SQLite adapter
+        run: python3 -X pycache_prefix="$RUNNER_TEMP/pycache" -W error -m py_compile rust/src/stores.py
 
       - name: Test cross-language archives
         run: npm run test:cross
@@ -46,11 +60,17 @@ jobs:
       # so a manifest or packaging problem fails the pull request instead of
       # the release on main.
       - name: Verify crates.io package
-        run: cargo publish --manifest-path rust/Cargo.toml --locked --dry-run
+        run: |
+          set -o pipefail
+          cargo publish --manifest-path rust/Cargo.toml --locked --dry-run 2>&1 | tee "$RUNNER_TEMP/package.log"
+          # Cargo explicitly confirms the dry run by warning it aborted upload.
+          if grep -E '^warning(:|\[)' "$RUNNER_TEMP/package.log" | grep -Fvx 'warning: aborting upload due to dry run'; then
+            echo "::error::Unexpected Cargo packaging warning"
+            exit 1
+          fi
 
   # Publishes rust/Cargo.toml to crates.io when its version is not there yet.
-  # Trusted publishing (OIDC) first; the CARGO_REGISTRY_TOKEN / CARGO_TOKEN
-  # secrets are only a fallback. crates.io's trusted publisher for this crate
+  # Use OIDC unless a bootstrap token is configured. crates.io's trusted publisher for this crate
   # must name this workflow file (conversation.yml). See README "Rust crate
   # releases".
   crates-io-publish:
@@ -63,8 +83,9 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     # Never cancel a publish half-way; queue the next one instead.
     concurrency:
-      group: crates-io-publish-${{ github.ref }}
+      group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       id-token: write
@@ -76,16 +97,34 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Check whether this crate version is on crates.io
         id: check
         run: node scripts/crates-io-release.mjs check
 
+      - name: Install Cargo audit before publishing
+        if: steps.check.outputs.should_publish == 'true'
+        uses: taiki-e/install-action@25f51f6b1bf4e18876107cece836f4f77ac17c8c # v2.90.7
+        with:
+          tool: cargo-audit@0.23.0
+
+      - name: Verify the release lock against current advisories
+        if: steps.check.outputs.should_publish == 'true'
+        run: cargo audit --file rust/Cargo.lock --deny warnings
+
+      - name: Select crates.io credential
+        id: credential
+        if: steps.check.outputs.should_publish == 'true'
+        env:
+          HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' || secrets.CARGO_TOKEN != '' }}
+        run: echo "has_token=$HAS_TOKEN" >> "$GITHUB_OUTPUT"
+
       - name: Authenticate with crates.io (trusted publishing)
         id: crates_auth
-        if: steps.check.outputs.should_publish == 'true'
+        if: steps.credential.outputs.has_token == 'false'
         uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
-        continue-on-error: true # Fall back to a token until the trusted publisher is registered.
+        continue-on-error: true # The publish script fails with actionable owner instructions.
 
       - name: Publish to crates.io
         if: steps.check.outputs.should_publish == 'true'
@@ -110,10 +149,13 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Fail the run when a required job was cancelled or failed
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REQUIRED_SUCCESS_JOBS: rust-and-cross-language ${{ github.ref == 'refs/heads/main' && 'crates-io-publish' || '' }}
+          HEAD_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: bash scripts/check-pipeline-status.sh

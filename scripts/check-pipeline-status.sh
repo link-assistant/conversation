@@ -7,6 +7,8 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 branch_name="${BRANCH_NAME:-main}"
 git_remote="${GIT_REMOTE:-origin}"
+# The base repository advertises refs/pull/N/head even for fork branches.
+head_ref="${HEAD_REF:-refs/heads/${branch_name}}"
 verbose="${PIPELINE_STATUS_VERBOSE:-0}"
 
 trace() { [ "${verbose}" = "1" ] && echo "[pipeline-status] $*" >&2 || true; }
@@ -19,7 +21,7 @@ run_is_superseded() {
     return 1
   fi
   if [ -z "${head}" ]; then
-    head="$(git ls-remote "${git_remote}" "refs/heads/${branch_name}" 2>/dev/null | awk 'NR == 1 { print $1 }')"
+    head="$(git ls-remote "${git_remote}" "${head_ref}" 2>/dev/null | awk 'NR == 1 { print $1 }')"
   fi
   if [ -z "${head}" ]; then
     echo "Could not resolve the head of ${branch_name}; assuming this run is current." >&2
@@ -33,12 +35,22 @@ run_is_superseded() {
 select_by_result() {
   NEEDS_JSON="${NEEDS_JSON}" WANT_RESULT="$1" node --input-type=module -e '
     const needs = JSON.parse(process.env.NEEDS_JSON);
+    if (!needs || typeof needs !== "object" || Array.isArray(needs) || !Object.keys(needs).length) throw new Error("Missing job results");
     const want = process.env.WANT_RESULT;
     const matches = (result) => want === "cancelled"
       ? result === "cancelled"
       : !["success", "skipped", "cancelled"].includes(result);
     for (const [name, value] of Object.entries(needs)) {
       if (matches(value?.result)) console.log(name);
+    }
+  '
+}
+
+required_skips() {
+  node --input-type=module -e '
+    const needs = JSON.parse(process.env.NEEDS_JSON);
+    for (const job of (process.env.REQUIRED_SUCCESS_JOBS ?? "").trim().split(/\s+/).filter(Boolean)) {
+      if (!needs[job] || needs[job].result === "skipped") console.log(job);
     }
   '
 }
@@ -136,6 +148,11 @@ cancelled="$(join_names "${cancelled_lines}")"
 echo "Failed jobs:    ${failed:-<none>}"
 echo "Cancelled jobs: ${cancelled:-<none>}"
 status=0
+skipped="$(join_names "$(required_skips)")"
+if [ -n "${skipped}" ]; then
+  echo "::error title=Required checks did not run::${skipped}"
+  status=1
+fi
 
 if [ -n "${failed}" ]; then
   echo "::error title=Pipeline failed::Failing jobs: ${failed}"
