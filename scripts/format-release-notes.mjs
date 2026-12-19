@@ -98,7 +98,8 @@ try {
   const currentBody = releaseData.body || '';
 
   // Skip if already formatted (has shields.io badge image)
-  if (currentBody.includes('img.shields.io')) {
+  const npmBadge = buildNpmVersionBadge(packageName, version);
+  if (currentBody.includes(npmBadge)) {
     console.log('ℹ️ Release notes already formatted');
     process.exit(0);
   }
@@ -204,7 +205,6 @@ try {
 
   // Build formatted release notes
   const versionWithoutV = normalizeReleaseVersionForBadge(version);
-  const npmBadge = buildNpmVersionBadge(packageName, version);
 
   let formattedBody = `${cleanDescription}`;
 

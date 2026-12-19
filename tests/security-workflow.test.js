@@ -50,7 +50,7 @@ describe('security workflow', () => {
     expect(workflow).toContain('  workflow_dispatch:');
   });
 
-  it('analyzes JavaScript and GitHub Actions with CodeQL', () => {
+  it('analyzes JavaScript, GitHub Actions, Python and Rust with CodeQL', () => {
     const codeql = getJobBlock('codeql');
 
     expect(codeql).toContain('    timeout-minutes: 30');
@@ -58,7 +58,7 @@ describe('security workflow', () => {
       '      group: check-${{ github.workflow }}-${{ github.ref }}-codeql-${{ matrix.language }}\n      cancel-in-progress: true'
     );
     expect(codeql).toContain(
-      '        language: [javascript-typescript, actions]'
+      '        language: [javascript-typescript, actions, python, rust]'
     );
     expect(codeql).toContain('      actions: read');
     expect(codeql).toContain('      security-events: write');
@@ -67,6 +67,7 @@ describe('security workflow', () => {
     expect(codeql).toContain('languages: ${{ matrix.language }}');
     expect(codeql).toContain('uses: github/codeql-action/autobuild@v4');
     expect(codeql).toContain('uses: github/codeql-action/analyze@v4');
+    expect(codeql).toContain('node scripts/check-codeql-results.mjs codeql-results');
   });
 
   it('rejects high-severity dependency changes only on pull requests', () => {
@@ -89,7 +90,7 @@ describe('security workflow', () => {
     );
   });
 
-  it('fails closed on high-severity advisories in every npm lock', () => {
+  it('fails closed on advisories in every npm lock', () => {
     const audit = getJobBlock('npm-audit');
     const directoryList = audit.match(/directory: \[([^\]]+)\]/)?.[1] ?? '';
     const auditedLocks = directoryList
@@ -109,7 +110,7 @@ describe('security workflow', () => {
     expect(audit).toContain('node-version: 24');
     expect(audit).toContain('working-directory: ${{ matrix.directory }}');
     expect(audit).toContain(
-      'run: npm audit --package-lock-only --audit-level=high'
+      'run: npm audit --package-lock-only --audit-level=low'
     );
   });
 });

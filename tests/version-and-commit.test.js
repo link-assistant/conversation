@@ -11,7 +11,9 @@ describe('version-and-commit.mjs formats the release commit', () => {
     const staged = script.indexOf('await $`git add -A`');
     const checkCall = script.indexOf('await checkStagedFormatting();');
     const prettier = script.indexOf('npx prettier --check');
-    const commit = script.indexOf('await $`git commit');
+    const commit = script.indexOf(
+      "await runStrict('git', ['commit', '-m', newVersion])"
+    );
 
     expect(staged).toBeGreaterThan(-1);
     expect(prettier).toBeGreaterThan(-1);
