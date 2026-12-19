@@ -93,6 +93,8 @@ function getMultilineIfExpression(jobBlock) {
 function evaluateWorkflowIf(expression, context) {
   const javaScriptExpression = expression
     .replaceAll('!cancelled()', '!context.cancelled')
+    .replaceAll('github.event.action', 'context.github.event.action')
+    .replaceAll('github.ref', 'context.github.ref')
     .replaceAll('github.event_name', 'context.github.event_name')
     .replaceAll(
       'github.event.inputs.release_mode',
@@ -129,11 +131,14 @@ function expectMainWriterConcurrency(jobBlock) {
 function expectCancellableCheckConcurrency(
   jobBlock,
   jobName,
-  matrixSuffix = '',
-  cancelInProgress = 'true'
+  matrixSuffix = ''
 ) {
   expect(jobBlock).toContain(
-    `    concurrency:\n      group: check-\${{ github.workflow }}-\${{ github.ref }}-${jobName}${matrixSuffix}\n      cancel-in-progress: ${cancelInProgress}`
+    `group: check-\${{ github.workflow }}-\${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || (github.event_name == 'push' && github.sha) || github.run_id }}-${
+      jobName
+    }${
+      matrixSuffix
+    }\n      cancel-in-progress: \${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}`
   );
 }
 
@@ -146,6 +151,7 @@ function createTestJobContext({
   return {
     cancelled: false,
     github: {
+      ref: 'refs/heads/main',
       event_name: eventName,
       event: {
         inputs: {
@@ -232,15 +238,13 @@ describe('workflow concurrency policy', () => {
       expectCancellableCheckConcurrency(
         getJobBlock(releaseWorkflow, jobName),
         jobName,
-        '',
-        "${{ github.ref != 'refs/heads/main' }}"
+        ''
       );
     }
     expectCancellableCheckConcurrency(
       getJobBlock(releaseWorkflow, 'test'),
       'test',
-      '-${{ matrix.runtime }}-${{ matrix.os }}',
-      "${{ github.ref != 'refs/heads/main' }}"
+      '-${{ matrix.runtime }}-${{ matrix.os }}'
     );
 
     for (const jobName of ['web-build', 'android-build', 'ios-build']) {
@@ -298,8 +302,8 @@ describe('workflow reliability policy', () => {
     expectOrdered(linksWorkflow, [
       '--exclude-path docs/case-studies',
       `--exclude-path ${viteSourceHtmlPath}`,
-      "'./**/*.md'",
-      "'./**/*.html'",
+      '--hidden',
+      '--extensions md,html',
     ]);
   });
 
@@ -460,13 +464,16 @@ describe('release workflow change gates', () => {
     'test',
     'validate-docs',
   ]) {
-    it(`skips ${jobName} for excluded-only pushes`, () => {
+    it(`runs ${jobName} even for excluded-only pushes`, () => {
       const workflow = readWorkflow('.github/workflows/release.yml');
       const job = getJobBlock(workflow, jobName);
       const condition = getMultilineIfExpression(job);
       const excludedOnlyPush = createTestJobContext({ eventName: 'push' });
 
-      expect(evaluateWorkflowIf(condition, excludedOnlyPush)).toBe(false);
+      expect(evaluateWorkflowIf(condition, excludedOnlyPush)).toBe(true);
+      const ready = createTestJobContext();
+      ready.github.event.action = 'ready_for_review';
+      expect(evaluateWorkflowIf(condition, ready)).toBe(true);
     });
   }
 });

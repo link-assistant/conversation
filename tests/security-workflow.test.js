@@ -55,7 +55,7 @@ describe('security workflow', () => {
 
     expect(codeql).toContain('    timeout-minutes: 30');
     expect(codeql).toContain(
-      '      group: check-${{ github.workflow }}-${{ github.ref }}-codeql-${{ matrix.language }}\n      cancel-in-progress: true'
+      "github.run_id }}-codeql-${{ matrix.language }}\n      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}"
     );
     expect(codeql).toContain(
       '        language: [javascript-typescript, actions, python, rust]'
@@ -67,7 +67,9 @@ describe('security workflow', () => {
     expect(codeql).toContain('languages: ${{ matrix.language }}');
     expect(codeql).toContain('uses: github/codeql-action/autobuild@v4');
     expect(codeql).toContain('uses: github/codeql-action/analyze@v4');
-    expect(codeql).toContain('node scripts/check-codeql-results.mjs codeql-results');
+    expect(codeql).toContain(
+      'node scripts/check-codeql-results.mjs codeql-results'
+    );
   });
 
   it('rejects high-severity dependency changes only on pull requests', () => {
@@ -78,7 +80,7 @@ describe('security workflow', () => {
     );
     expect(dependencyReview).toContain('    timeout-minutes: 10');
     expect(dependencyReview).toContain(
-      '      group: check-${{ github.workflow }}-${{ github.ref }}-dependency-review\n      cancel-in-progress: true'
+      "github.run_id }}-dependency-review\n      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}"
     );
     expect(dependencyReview).toContain('      pull-requests: write');
     expect(dependencyReview).toContain(

@@ -87,6 +87,9 @@ function runGate(needs, extraEnv = {}) {
     encoding: 'utf8',
     env: {
       ...process.env,
+      GITHUB_EVENT_NAME: 'pull_request',
+      GITHUB_EVENT_PATH: '',
+      REQUIRED_SUCCESS_JOBS: '',
       NEEDS_JSON: JSON.stringify(needs),
       ...extraEnv,
     },
@@ -121,7 +124,7 @@ describe('pipeline status gate', () => {
   it('does not cancel superseded jobs on main', () => {
     expect(workflow).not.toContain('      cancel-in-progress: true');
     expect(workflow).toContain(
-      "      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}"
+      "      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}"
     );
   });
 
@@ -239,6 +242,16 @@ describe('pipeline status supersede detection', () => {
   const cancelled = { lint: { result: 'cancelled' } };
 
   if (canRunBash) {
+    it('rejects missing and skipped required jobs', () => {
+      for (const needs of [
+        { other: { result: 'success' } },
+        { lint: { result: 'skipped' } },
+      ]) {
+        const result = runGate(needs, { REQUIRED_SUCCESS_JOBS: 'lint' });
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain('Required checks did not run::lint');
+      }
+    });
     it('errors when main is at the run commit (a genuine overrun)', () => {
       const result = runGate(cancelled, {
         RUN_SHA: 'aaa111',
@@ -250,22 +263,30 @@ describe('pipeline status supersede detection', () => {
     });
 
     it('warns only when a moved branch could cancel that exact job', () => {
-      const result = runGate(
-        { 'link-checker': { result: 'cancelled' } },
-        {
-          RUN_SHA: 'aaa111',
-          BRANCH_HEAD_SHA: 'bbb222',
-          WORKFLOW_FILE: '.github/workflows/links.yml',
-        }
-      );
+      const dir = mkdtempSync(path.join(tmpdir(), 'event-'));
+      try {
+        const event = path.join(dir, 'event.json');
+        writeFileSync(event, JSON.stringify({ action: 'synchronize' }));
+        const result = runGate(
+          { 'link-checker': { result: 'cancelled' } },
+          {
+            RUN_SHA: 'aaa111',
+            BRANCH_HEAD_SHA: 'bbb222',
+            GITHUB_EVENT_PATH: event,
+            WORKFLOW_FILE: '.github/workflows/links.yml',
+          }
+        );
 
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain(
-        'Cancelled jobs in a superseded run::link-checker'
-      );
-      expect(result.stdout).toContain(
-        'This run tests aaa111; main is at bbb222.'
-      );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          'Cancelled jobs in a superseded run::link-checker'
+        );
+        expect(result.stdout).toContain(
+          'This run tests aaa111; main is at bbb222.'
+        );
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     it('does not excuse a non-cancellable job after the branch moves', () => {

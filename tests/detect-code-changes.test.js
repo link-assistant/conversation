@@ -176,6 +176,13 @@ describe('detect-code-changes CLI', () => {
     }
 
     for (const [filePath, expectedOutput] of [
+      ['rust/src/lib.rs', 'any-code-changed=true\n'],
+      ['rust/src/stores.py', 'any-code-changed=true\n'],
+      ['Dockerfile', 'any-code-changed=true\n'],
+      ['deno.lock', 'any-code-changed=true\n'],
+      ['scripts/check.sh', 'any-code-changed=true\n'],
+      ['rust/Cargo.toml', 'any-code-changed=true\n'],
+      ['.husky/pre-commit', 'any-code-changed=true\n'],
       ['src/relevant.mjs', 'js-changed=true\n'],
       ['docs/relevant.md', 'docs-changed=true\n'],
     ]) {
@@ -389,7 +396,7 @@ describe('detect-code-changes push ranges', () => {
         expect(status).toBe(0);
         expect(outputs).toContain('js-changed=true\n');
         expect(requests).toEqual([
-          `/repos/owner/repo/actions/workflows/release.yml/runs?head_sha=${fixture.baseSha}&status=success&per_page=1`,
+          `/repos/owner/repo/actions/workflows/release.yml/runs?head_sha=${fixture.baseSha}&event=pull_request&status=success&per_page=1`,
         ]);
       } finally {
         server.close();

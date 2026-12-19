@@ -102,7 +102,9 @@ describe('release-preflight workflow wiring (issues #176, #181)', () => {
     const instantBlock = getJobBlock(WORKFLOW, 'instant-release');
     const dockerConfigBlock = getJobBlock(WORKFLOW, 'docker-publish-config');
 
-    expect(releaseBlock).toContain('needs: [lint, test, release-preflight]');
+    expect(releaseBlock).toContain(
+      'needs: [lint, test, validate-docs, release-preflight]'
+    );
     expect(instantBlock).toContain('needs: [lint, test, release-preflight]');
     expect(dockerConfigBlock).toContain(
       'needs: [release, instant-release, release-preflight]'
@@ -128,7 +130,9 @@ describe('release-preflight workflow wiring (issues #176, #181)', () => {
   it('passes the publishing credentials to the probe', () => {
     const preflightBlock = getJobBlock(WORKFLOW, 'release-preflight');
 
-    expect(preflightBlock).toContain('NPM_TOKEN: ${{ secrets.NPM_TOKEN }}');
+    expect(preflightBlock).toContain(
+      "NPM_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.NPM_TOKEN || '' }}"
+    );
     expect(preflightBlock).toContain(
       'DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}'
     );
@@ -136,7 +140,7 @@ describe('release-preflight workflow wiring (issues #176, #181)', () => {
       'DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}'
     );
     expect(preflightBlock).toContain(
-      'DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}'
+      "DOCKERHUB_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.DOCKERHUB_TOKEN || '' }}"
     );
   });
 
