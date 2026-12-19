@@ -83,7 +83,11 @@ jobs:
       - name: Review dependency changes
         uses: actions/dependency-review-action@v5
         with:
-          fail-on-severity: high
+          fail-on-severity: low
+          # Keep project-level scores visible in the summary. Gate on actual
+          # advisories, including low severity, for each resolved version.
+          show-openssf-scorecard: true
+          warn-on-openssf-scorecard-level: 0
           comment-summary-in-pr: on-failure
 
   npm-audit:
@@ -110,6 +114,29 @@ jobs:
         working-directory: ${{ matrix.directory }}
         run: npm audit --package-lock-only --audit-level=low
 
+      - name: Check for deprecations published since lock generation
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: ${{ matrix.directory }}
+        env:
+          DEPRECATED_FAIL: 'true'
+        run: node "$GITHUB_WORKSPACE/scripts/check-deprecated-packages.mjs" package-lock.json
+
+  cargo-audit:
+    name: Audit Rust lock
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: taiki-e/install-action@25f51f6b1bf4e18876107cece836f4f77ac17c8c # v2.90.7
+        with:
+          tool: cargo-audit@0.23.0
+
+      - name: Reject vulnerabilities, yanked and unmaintained crates
+        run: cargo audit --file rust/Cargo.lock --deny warnings
+
   # Terminal status gate: runs even when the jobs above fail or are
   # cancelled, and turns a `timeout-minutes` kill (reported as cancelled)
   # into a red run. needs is derived and checked by the status-gate-coverage
@@ -130,6 +157,7 @@ jobs:
       - codeql
       - dependency-review
       - npm-audit
+      - cargo-audit
     steps:
       - uses: actions/checkout@v6
         with:
@@ -144,7 +172,7 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          REQUIRED_SUCCESS_JOBS: codeql npm-audit ${{ github.event_name == 'pull_request' && 'dependency-review' || '' }}
+          REQUIRED_SUCCESS_JOBS: codeql npm-audit cargo-audit ${{ github.event_name == 'pull_request' && 'dependency-review' || '' }}
           HEAD_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: bash scripts/check-pipeline-status.sh

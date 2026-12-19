@@ -72,7 +72,7 @@ describe('security workflow', () => {
     );
   });
 
-  it('rejects high-severity dependency changes only on pull requests', () => {
+  it('rejects vulnerable dependency changes only on pull requests', () => {
     const dependencyReview = getJobBlock('dependency-review');
 
     expect(dependencyReview).toContain(
@@ -86,12 +86,18 @@ describe('security workflow', () => {
     expect(dependencyReview).toContain(
       'uses: actions/dependency-review-action@v5'
     );
-    expect(dependencyReview).toContain('          fail-on-severity: high');
+    expect(dependencyReview).toContain('          fail-on-severity: low');
     expect(dependencyReview).toContain(
       '          comment-summary-in-pr: on-failure'
     );
   });
 
+  it('fails on Cargo advisories and warnings, including yanked crates', () => {
+    expect(getJobBlock('cargo-audit')).toContain(
+      'cargo audit --file rust/Cargo.lock --deny warnings'
+    );
+    expect(getJobBlock('pipeline-status')).toContain('- cargo-audit');
+  });
   it('fails closed on advisories in every npm lock', () => {
     const audit = getJobBlock('npm-audit');
     const directoryList = audit.match(/directory: \[([^\]]+)\]/)?.[1] ?? '';

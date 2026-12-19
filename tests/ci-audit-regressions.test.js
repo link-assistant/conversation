@@ -1,3 +1,4 @@
+import { checkDeprecatedPackages } from '../scripts/check-deprecated-packages.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'test-anywhere';
@@ -45,4 +46,29 @@ describe('CI audit regressions', () => {
       );
     }
   });
+});
+
+it('checks new registry deprecations, deduplicates versions and rejects mismatched evidence', async () => {
+  const lock = {
+    packages: {
+      'node_modules/tool': { version: '1.0.0' },
+      'node_modules/other/node_modules/tool': { version: '1.0.0' },
+      'node_modules/local': { link: true },
+      'node_modules/other': { version: '2.0.0' },
+    },
+  };
+  const result = await checkDeprecatedPackages(lock, async () => ({
+    ok: true,
+    json: async () => ({
+      name: 'tool',
+      version: '1.0.0',
+      deprecated: 'use v2',
+    }),
+  }));
+  assert.equal(result.checked, 2);
+  assert.deepEqual(result.deprecated, ['tool@1.0.0: use v2']);
+  assert.match(
+    result.errors[0],
+    /other@2.0.0: registry returned an unexpected/
+  );
 });

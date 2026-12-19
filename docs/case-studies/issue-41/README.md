@@ -151,7 +151,7 @@ next investigation.
 | `data/hive-mind-file-tree.txt`                       | `hive-mind` file tree snapshot.                               |
 | `data/ci-logs/hive-mind-run-24274201449.log`         | Failed CI log for issue #1593.                                |
 | `data/ci-logs/hive-mind-run-25124605561.log`         | Failed CI log for issue #1730.                                |
-| `data/rust-template-check-file-size.rs`              | Sibling Rust template file-size check snapshot.               |
+| `data/rust-template-check-file-size.rs.txt`          | Sibling Rust template file-size check snapshot.               |
 | `data/rust-template-release.yml`                     | Rust template release workflow snapshot.                      |
 | `data/rust-template-file-tree.txt`                   | Rust template file tree snapshot.                             |
 | `data/rust-template-issues.json`                     | Existing Rust template issue search before sibling report.    |
