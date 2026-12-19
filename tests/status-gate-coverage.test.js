@@ -4,13 +4,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly);
 
 const scriptPath = fileURLToPath(
   new URL('../scripts/check-status-gate-covers-all-jobs.mjs', import.meta.url)
 );
 // The checker fixtures spawn node and write outside the sandbox, which the
 // Deno leg's `--allow-read`-only test run cannot do.
-const canRunCheckerFixtures = typeof Deno === 'undefined';
 const releaseWorkflow = readFileSync(
   '.github/workflows/release.yml',
   'utf8'
@@ -30,10 +32,7 @@ function writeWorkflow(dir, name, lines) {
 }
 
 describe('check-status-gate-covers-all-jobs.mjs', () => {
-  it('confirms the shipped release workflow is fully covered', () => {
-    if (!canRunCheckerFixtures) {
-      return;
-    }
+  test('confirms the shipped release workflow is fully covered', () => {
     const result = runChecker(['.github/workflows/release.yml']);
 
     expect(result.status).toBe(0);
@@ -42,10 +41,7 @@ describe('check-status-gate-covers-all-jobs.mjs', () => {
     );
   });
 
-  it('names the uncovered job when a job is dropped from needs', () => {
-    if (!canRunCheckerFixtures) {
-      return;
-    }
+  test('names the uncovered job when a job is dropped from needs', () => {
     const holed = releaseWorkflow
       .split('\n')
       .filter((line) => line !== '      - validate-docs')
@@ -65,10 +61,7 @@ describe('check-status-gate-covers-all-jobs.mjs', () => {
     }
   });
 
-  it('exits 2 when the workflow has no terminal status gate at all', () => {
-    if (!canRunCheckerFixtures) {
-      return;
-    }
+  test('exits 2 when the workflow has no terminal status gate at all', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'gate-coverage-'));
     const filePath = writeWorkflow(dir, 'gateless.yml', [
       'name: Gateless',
@@ -95,10 +88,7 @@ describe('check-status-gate-covers-all-jobs.mjs', () => {
     }
   });
 
-  it('accepts a differently named gate via --gate', () => {
-    if (!canRunCheckerFixtures) {
-      return;
-    }
+  test('accepts a differently named gate via --gate', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'gate-coverage-'));
     const filePath = writeWorkflow(dir, 'named.yml', [
       'name: Named gate',
@@ -129,10 +119,7 @@ describe('check-status-gate-covers-all-jobs.mjs', () => {
     }
   });
 
-  it('parses the flow form of needs', () => {
-    if (!canRunCheckerFixtures) {
-      return;
-    }
+  test('parses the flow form of needs', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'gate-coverage-'));
     const filePath = writeWorkflow(dir, 'flow.yml', [
       'name: Flow needs',
@@ -183,10 +170,7 @@ describe('check-status-gate-covers-all-jobs.mjs', () => {
 });
 
 describe('check-status-gate-covers-all-jobs.mjs shipped coverage', () => {
-  it('confirms every other shipped workflow is fully covered', () => {
-    if (!canRunCheckerFixtures) {
-      return;
-    }
+  test('confirms every other shipped workflow is fully covered', () => {
     const expectedJobs = {
       'links.yml': 'covers all 1 other job(s).',
       'rerun-unacquired.yml': 'covers all 1 other job(s).',

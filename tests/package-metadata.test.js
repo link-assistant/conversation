@@ -11,6 +11,9 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { runCli } from '../bin/example-package-name.js';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly);
 
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const lockJson = JSON.parse(readFileSync('package-lock.json', 'utf8'));
@@ -47,11 +50,7 @@ describe('publishable package metadata', () => {
     expect(stderr).toEqual([]);
   });
 
-  it('runs when invoked through an npm-style bin symlink', () => {
-    if (typeof Deno !== 'undefined') {
-      return;
-    }
-
+  test('runs when invoked through an npm-style bin symlink', () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'example-package-name-'));
     const linkPath = join(tempRoot, 'example-package-name');
 

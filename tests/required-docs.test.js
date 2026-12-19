@@ -4,15 +4,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
+import { itUnless, nodeOrBunOnly, noPosixShell } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly, noPosixShell);
 
 const scriptPath = fileURLToPath(
   new URL('../scripts/check-required-docs.sh', import.meta.url)
 );
 const readme = readFileSync('README.md', 'utf8');
-const canRunBash =
-  typeof Deno === 'undefined' &&
-  typeof process !== 'undefined' &&
-  process.platform !== 'win32';
 
 function listRequirements() {
   const result = spawnSync('bash', [scriptPath, '--list'], {
@@ -51,11 +50,7 @@ describe('check-required-docs.sh', () => {
     expect(script).toContain("FAILURES=''");
   });
 
-  it('builds its fixtures from the same table the check reads', () => {
-    if (!canRunBash) {
-      return;
-    }
-
+  test('builds its fixtures from the same table the check reads', () => {
     const requirements = listRequirements();
     const files = [...new Set(requirements.map((entry) => entry.file))];
 
@@ -77,11 +72,7 @@ describe('check-required-docs.sh', () => {
     }
   });
 
-  it('pins the sections a reader of the README depends on', () => {
-    if (!canRunBash) {
-      return;
-    }
-
+  test('pins the sections a reader of the README depends on', () => {
     const requirements = listRequirements();
     const readmeSections = requirements
       .filter((entry) => entry.file === 'README.md')
@@ -91,8 +82,8 @@ describe('check-required-docs.sh', () => {
     expect(readmeSections).toContain('License');
   });
 
-  if (canRunBash) {
-    it('passes on the repository as shipped', () => {
+  describe('CLI fixtures', () => {
+    test('passes on the repository as shipped', () => {
       const result = runCheck(process.cwd());
 
       expect(result.status).toBe(0);
@@ -115,7 +106,7 @@ describe('check-required-docs.sh', () => {
       return root;
     }
 
-    it('fails when a required section is deleted but the file remains', () => {
+    test('fails when a required section is deleted but the file remains', () => {
       const gutted = readme.split('\n## ')[0];
       const root = createRepoFixture({
         'README.md': gutted,
@@ -138,7 +129,7 @@ describe('check-required-docs.sh', () => {
       }
     });
 
-    it('is not fooled by a table-of-contents mention of a section', () => {
+    test('is not fooled by a table-of-contents mention of a section', () => {
       const root = createRepoFixture({
         'README.md': '- See the Quick Start section below\n',
         'CHANGELOG.md': '# Changelog\n',
@@ -154,7 +145,7 @@ describe('check-required-docs.sh', () => {
       }
     });
 
-    it('fails a missing required document with its own message', () => {
+    test('fails a missing required document with its own message', () => {
       const root = createRepoFixture({ 'README.md': readme });
 
       try {
@@ -168,5 +159,5 @@ describe('check-required-docs.sh', () => {
         rmSync(root, { recursive: true, force: true });
       }
     });
-  }
+  });
 });

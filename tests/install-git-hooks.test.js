@@ -10,14 +10,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { itUnless, nodeOrBunOnly, noPosixShell } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly, noPosixShell);
 
 const scriptPath = path.resolve('scripts/install-git-hooks.mjs');
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
-const isDenoRuntime = typeof Deno !== 'undefined';
-const canRunShellFixtures =
-  !isDenoRuntime &&
-  typeof process !== 'undefined' &&
-  process.platform !== 'win32';
 
 // The real husky always exits 0, and the real `git config --get` exits 1
 // exactly when hooks were never installed. These shims reproduce both
@@ -93,11 +91,7 @@ describe('install-git-hooks.mjs', () => {
 });
 
 describe('install-git-hooks.mjs verification', () => {
-  if (!canRunShellFixtures) {
-    return;
-  }
-
-  it('runs husky and passes when core.hooksPath is set', () => {
+  test('runs husky and passes when core.hooksPath is set', () => {
     const binPath = writeShims();
     const workspace = makeWorkspace({ withGit: true });
     const marker = path.join(workspace, 'npx-ran');
@@ -116,7 +110,7 @@ describe('install-git-hooks.mjs verification', () => {
     }
   });
 
-  it('fails when husky leaves core.hooksPath unset', () => {
+  test('fails when husky leaves core.hooksPath unset', () => {
     const binPath = writeShims();
     const workspace = makeWorkspace({ withGit: true });
 
@@ -135,7 +129,7 @@ describe('install-git-hooks.mjs verification', () => {
     }
   });
 
-  it('reports it when husky says nothing', () => {
+  test('reports it when husky says nothing', () => {
     const binPath = writeShims();
     const workspace = makeWorkspace({ withGit: true });
 
@@ -152,7 +146,7 @@ describe('install-git-hooks.mjs verification', () => {
     }
   });
 
-  it('skips on CI', () => {
+  test('skips on CI', () => {
     const binPath = writeShims();
     const workspace = makeWorkspace({ withGit: true });
     const marker = path.join(workspace, 'npx-ran');
@@ -172,7 +166,7 @@ describe('install-git-hooks.mjs verification', () => {
     }
   });
 
-  it('skips with HUSKY=0', () => {
+  test('skips with HUSKY=0', () => {
     const binPath = writeShims();
     const workspace = makeWorkspace({ withGit: true });
     const marker = path.join(workspace, 'npx-ran');
@@ -192,7 +186,7 @@ describe('install-git-hooks.mjs verification', () => {
     }
   });
 
-  it('skips outside a git repository', () => {
+  test('skips outside a git repository', () => {
     const binPath = writeShims();
     const workspace = makeWorkspace({ withGit: false });
     const marker = path.join(workspace, 'npx-ran');

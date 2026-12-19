@@ -14,15 +14,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 
-import { describe, it, expect } from 'test-anywhere';
+import { describe, expect } from 'test-anywhere';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly);
 
 const scriptPath = fileURLToPath(
   new URL('../scripts/merge-changesets.mjs', import.meta.url)
 );
-const canRunCliFixtures =
-  typeof Deno === 'undefined' &&
-  typeof process !== 'undefined' &&
-  process.execPath;
 
 function createFixture(
   packageInfo = { name: 'fixture-package', version: '1.0.0' }
@@ -49,8 +48,8 @@ function runMergeChangesets(root, extraEnv = {}) {
 }
 
 describe('merge-changesets.mjs', () => {
-  if (canRunCliFixtures) {
-    it('merges every pending repository changeset without losing release notes', () => {
+  describe('CLI fixtures', () => {
+    test('merges every pending repository changeset without losing release notes', () => {
       const packageInfo = JSON.parse(
         readFileSync(new URL('../package.json', import.meta.url), 'utf8')
       );
@@ -99,7 +98,7 @@ describe('merge-changesets.mjs', () => {
       }
     });
 
-    it('fails without merging when any changeset has an unparseable bump type', () => {
+    test('fails without merging when any changeset has an unparseable bump type', () => {
       const { changesetDir, root } = createFixture();
 
       try {
@@ -141,7 +140,7 @@ This note must not be silently dropped.
       }
     });
 
-    it('brackets contributor-authored descriptions as untrusted Actions output', () => {
+    test('brackets contributor-authored descriptions as untrusted Actions output', () => {
       const { changesetDir, root } = createFixture();
 
       try {
@@ -179,5 +178,5 @@ ordinary release note
         rmSync(root, { recursive: true, force: true });
       }
     });
-  }
+  });
 });

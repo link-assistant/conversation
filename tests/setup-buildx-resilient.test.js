@@ -3,6 +3,9 @@ import { readFileSync, mkdtempSync, writeFileSync, chmodSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly);
 
 const ACTION_PATH = '.github/actions/setup-buildx-resilient/action.yml';
 const action = readFileSync(ACTION_PATH, 'utf8');
@@ -12,7 +15,6 @@ const action = readFileSync(ACTION_PATH, 'utf8');
 // `deno test --allow-read` only, so they can't execute there — node and bun
 // run the full suite, and experiments/test-issue75-buildx-mirror-fallback.sh
 // covers the same logic offline. The static action.yml checks run everywhere.
-const CAN_RUN_SUBPROCESS = typeof globalThis.Deno === 'undefined';
 
 // Extract the first `run: |` block verbatim from the action so the test drives
 // the real pre-pull script (not a copy that can drift out of sync). The block
@@ -121,10 +123,8 @@ function runCase({ canonicalOk, mirrorOk }) {
   };
 }
 
-const describeSubprocess = CAN_RUN_SUBPROCESS ? describe : () => {};
-
-describeSubprocess('setup-buildx-resilient pre-pull script', () => {
-  it('caches the canonical image and never touches the mirror when Docker Hub is healthy', () => {
+describe('setup-buildx-resilient pre-pull script', () => {
+  test('caches the canonical image and never touches the mirror when Docker Hub is healthy', () => {
     const result = runCase({ canonicalOk: true, mirrorOk: false });
 
     expect(result.status).toBe(0);
@@ -133,7 +133,7 @@ describeSubprocess('setup-buildx-resilient pre-pull script', () => {
     expect(result.tagged.trim()).toBe('');
   });
 
-  it('recovers via the mirror and re-tags to canonical when Docker Hub is down', () => {
+  test('recovers via the mirror and re-tags to canonical when Docker Hub is down', () => {
     const result = runCase({ canonicalOk: false, mirrorOk: true });
 
     expect(result.status).toBe(0);
@@ -145,7 +145,7 @@ describeSubprocess('setup-buildx-resilient pre-pull script', () => {
     );
   });
 
-  it('falls through non-fatally when both the registry and the mirror are down', () => {
+  test('falls through non-fatally when both the registry and the mirror are down', () => {
     const result = runCase({ canonicalOk: false, mirrorOk: false });
 
     // Non-fatal by design: the step still exits 0 so the buildx boot can try

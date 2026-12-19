@@ -3,7 +3,7 @@
 // file, an unresolvable root-relative link - has no Wayback equivalent. Such
 // errors must still be reported, and must keep the check red.
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'test-anywhere';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -15,18 +15,16 @@ import {
   extractBrokenUrls,
   extractErrorsSection,
 } from '../scripts/check-web-archive.mjs';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+// Only Node and Bun can write fixtures and spawn the script in CI.
+const test = itUnless(nodeOrBunOnly);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const report = readFileSync(
   join(here, 'fixtures', 'lychee-report.md'),
   'utf-8'
 );
-
-// The Deno test run is granted --allow-read only, so spawning the script and
-// writing its fixtures is limited to the Node.js and Bun runs.
-const isDenoRuntime = typeof Deno !== 'undefined';
-const canRunCliFixtures =
-  !isDenoRuntime && typeof process !== 'undefined' && process.execPath;
 
 describe('extractErrorsSection', () => {
   it('stops at the next top-level heading', () => {
@@ -122,11 +120,7 @@ describe('extractBrokenLinks', () => {
 });
 
 describe('check-web-archive.mjs end to end', () => {
-  if (!canRunCliFixtures) {
-    return;
-  }
-
-  it('fails when the only lychee errors have no http URL to archive', async () => {
+  test('fails when the only lychee errors have no http URL to archive', async () => {
     const scriptPath = join(here, '..', 'scripts', 'check-web-archive.mjs');
     const workDir = mkdtempSync(join(tmpdir(), 'web-archive-'));
     const reportPath = join(workDir, 'out.md');

@@ -18,6 +18,9 @@ import {
   recheckUnanswered,
 } from '../scripts/recheck-broken-links.mjs';
 import { splitRecoveredUrls } from '../scripts/check-web-archive.mjs';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly);
 
 const fixtureReport = readFileSync('tests/fixtures/lychee-report.md', 'utf8');
 const linksWorkflow = readFileSync('.github/workflows/links.yml', 'utf8');
@@ -267,10 +270,6 @@ describe('re-check requests', () => {
 describe('re-check step end to end', () => {
   // The end-to-end fixtures spawn node and write outside the sandbox,
   // which the Deno leg's `--allow-read`-only test run cannot do.
-  if (typeof Deno !== 'undefined') {
-    return;
-  }
-
   function writeReport(dir, entries) {
     const reportPath = path.join(dir, 'out.md');
     writeFileSync(reportPath, `## Errors per input\n\n${entries.join('\n')}\n`);
@@ -295,7 +294,7 @@ describe('re-check step end to end', () => {
     });
   }
 
-  it('recovers only the URLs that answer healthy and never re-asks a 404', async () => {
+  test('recovers only the URLs that answer healthy and never re-asks a 404', async () => {
     const requests = [];
     const server = createServer((request, response) => {
       requests.push(request.url);
@@ -342,7 +341,7 @@ describe('re-check step end to end', () => {
     }
   });
 
-  it('releases the gate only when every unanswered link recovered', async () => {
+  test('releases the gate only when every unanswered link recovered', async () => {
     const server = createServer((request, response) => {
       response.writeHead(200);
       response.end();
@@ -374,7 +373,7 @@ describe('re-check step end to end', () => {
     }
   });
 
-  it('does not release the gate when a 404 remains beside a recovered link', async () => {
+  test('does not release the gate when a 404 remains beside a recovered link', async () => {
     const server = createServer((request, response) => {
       response.writeHead(200);
       response.end();
@@ -408,7 +407,7 @@ describe('re-check step end to end', () => {
     }
   });
 
-  it('exits 0 even when the report is missing entirely', async () => {
+  test('exits 0 even when the report is missing entirely', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'recheck-'));
     try {
       const { code, output } = await runRecheck({

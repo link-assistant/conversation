@@ -11,16 +11,14 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
+import { itUnless, nodeOrBunOnly, noPosixShell } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly, noPosixShell);
 
 const scriptPath = fileURLToPath(
   new URL('../scripts/run-with-budget-warning.sh', import.meta.url)
 );
 const script = readFileSync(scriptPath, 'utf8');
-const isDenoRuntime = typeof Deno !== 'undefined';
-const canRunShellFixtures =
-  !isDenoRuntime &&
-  typeof process !== 'undefined' &&
-  process.platform !== 'win32';
 
 function runBudget(args, env = {}) {
   const result = spawnSync('bash', [scriptPath, ...args], {
@@ -35,11 +33,7 @@ function runBudget(args, env = {}) {
 }
 
 describe('run-with-budget-warning.sh', () => {
-  it('passes a successful command through with its output and exit code', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('passes a successful command through with its output and exit code', () => {
     const result = runBudget([
       '30',
       'quick step',
@@ -53,22 +47,14 @@ describe('run-with-budget-warning.sh', () => {
     expect(result.output).toContain('quick step finished in');
   });
 
-  it('preserves the exit code of a failing command', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('preserves the exit code of a failing command', () => {
     const result = runBudget(['30', 'failing step', 'bash', '-c', 'exit 3']);
 
     expect(result.status).toBe(3);
     expect(result.output).not.toContain('::error');
   });
 
-  it('fails with exit code 124 and a titled error when the budget expires', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('fails with exit code 124 and a titled error when the budget expires', () => {
     const result = runBudget(['2', 'slow suite', 'sleep', '60'], {
       BUDGET_GRACE_SECONDS: '2',
     });
@@ -80,11 +66,7 @@ describe('run-with-budget-warning.sh', () => {
     expect(result.output).toContain('2s budget');
   });
 
-  it('warns while the overrun can still be acted on', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('warns while the overrun can still be acted on', () => {
     const result = runBudget(['3', 'warned step', 'sleep', '2'], {
       BUDGET_WARN_PERCENT: '30',
     });
@@ -95,11 +77,7 @@ describe('run-with-budget-warning.sh', () => {
     );
   });
 
-  it('kills workers spawned by the command, not just the direct child', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('kills workers spawned by the command, not just the direct child', () => {
     // A unique sleep duration doubles as a marker pgrep can match on.
     const workerSeconds = 900000 + (process.pid % 1000);
     const result = runBudget(
@@ -122,11 +100,7 @@ describe('run-with-budget-warning.sh', () => {
     expect(survivors.stdout.trim()).toBe('');
   });
 
-  it('does not let a surviving child hold the wrapper output pipe open', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('does not let a surviving child hold the wrapper output pipe open', () => {
     const workerSeconds = 800000 + (process.pid % 1000);
     try {
       const result = spawnSync(
@@ -155,11 +129,7 @@ describe('run-with-budget-warning.sh', () => {
     }
   });
 
-  it('keeps control state when the wrapped command cleans TMPDIR', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('keeps control state when the wrapped command cleans TMPDIR', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'budget-state-'));
     const commandTmp = path.join(root, 'command-tmp');
     const runnerTmp = path.join(root, 'runner-tmp');
@@ -190,11 +160,7 @@ describe('run-with-budget-warning.sh', () => {
     }
   });
 
-  it('fails clearly when the private state parent is unavailable', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('fails clearly when the private state parent is unavailable', () => {
     const result = runBudget(['5', 'missing state', 'true'], {
       BUDGET_STATE_PARENT: path.join(
         tmpdir(),
@@ -210,11 +176,7 @@ describe('run-with-budget-warning.sh', () => {
 });
 
 describe('run-with-budget-warning.sh argument validation', () => {
-  it('rejects a missing or non-numeric budget', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('rejects a missing or non-numeric budget', () => {
     expect(runBudget(['30', 'no command']).status).toBe(2);
     expect(runBudget(['ten', 'bad budget', 'true']).status).toBe(2);
     expect(runBudget(['0', 'zero budget', 'true']).status).toBe(2);
@@ -253,11 +215,7 @@ describe('run-with-budget-warning.sh SIGKILL escalation', () => {
     return childPath;
   }
 
-  it('escalates to SIGKILL when the command ignores SIGTERM', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('escalates to SIGKILL when the command ignores SIGTERM', () => {
     const childPath = writeIgnoreTermChild();
 
     try {
@@ -280,11 +238,7 @@ describe('run-with-budget-warning.sh SIGKILL escalation', () => {
     }
   });
 
-  it('enforces the budget on a fractional poll interval', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('enforces the budget on a fractional poll interval', () => {
     const result = runBudget(['2', 'fractional poll', 'sleep', '60'], {
       BUDGET_POLL_SECONDS: '0.5',
       BUDGET_GRACE_SECONDS: '1',
@@ -294,11 +248,7 @@ describe('run-with-budget-warning.sh SIGKILL escalation', () => {
     expect(result.output).not.toContain('invalid arithmetic operator');
   });
 
-  it('rejects a poll interval that is not a number', () => {
-    if (!canRunShellFixtures) {
-      return;
-    }
-
+  test('rejects a poll interval that is not a number', () => {
     const result = runBudget(['30', 'bad poll', 'true'], {
       BUDGET_POLL_SECONDS: 'soon',
     });

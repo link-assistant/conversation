@@ -3,6 +3,9 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { itUnless, nodeOrBunOnly } from './helpers/skip.js';
+
+const test = itUnless(nodeOrBunOnly);
 
 const SCRIPT = 'scripts/preflight-credentials.sh';
 // PATH entries are directories, so the stub lives at
@@ -157,11 +160,7 @@ describe('release-preflight workflow wiring (issues #176, #181)', () => {
 describe('release-preflight probe behaviour (offline, curl stub)', () => {
   // The probe fixtures spawn bash and write outside the sandbox, which the
   // Deno leg's `--allow-read`-only test run cannot do.
-  if (typeof Deno !== 'undefined') {
-    return;
-  }
-
-  it('passes in release mode when the package exists and OIDC is available', async () => {
+  test('passes in release mode when the package exists and OIDC is available', async () => {
     const fixtures = makeFixtures();
     const { code, stdout } = await runPreflight(
       { PREFLIGHT_MODE: 'release', ACTIONS_ID_TOKEN_REQUEST_URL: OIDC_URL },
@@ -173,7 +172,7 @@ describe('release-preflight probe behaviour (offline, curl stub)', () => {
   });
 
   for (const mode of ['release', 'report']) {
-    it(`requires a bootstrap token for a missing package in ${mode} mode`, async () => {
+    test(`requires a bootstrap token for a missing package in ${mode} mode`, async () => {
       const fixtures = makeFixtures({ packageStatus: 404 });
       const { code, stdout } = await runPreflight(
         { PREFLIGHT_MODE: mode, ACTIONS_ID_TOKEN_REQUEST_URL: OIDC_URL },
@@ -191,7 +190,7 @@ describe('release-preflight probe behaviour (offline, curl stub)', () => {
     });
   }
 
-  it('accepts a bootstrap token for the first publish', async () => {
+  test('accepts a bootstrap token for the first publish', async () => {
     const fixtures = makeFixtures({ packageStatus: 404 });
     const { code, stdout } = await runPreflight(
       {
@@ -207,7 +206,7 @@ describe('release-preflight probe behaviour (offline, curl stub)', () => {
   });
 
   for (const packageStatus of ['000', 429, 503]) {
-    it(`does not verify OIDC publishing when the registry returns ${packageStatus}`, async () => {
+    test(`does not verify OIDC publishing when the registry returns ${packageStatus}`, async () => {
       const fixtures = makeFixtures({ packageStatus });
       const { code, stdout } = await runPreflight(
         { PREFLIGHT_MODE: 'release', ACTIONS_ID_TOKEN_REQUEST_URL: OIDC_URL },
@@ -223,11 +222,7 @@ describe('release-preflight probe behaviour (offline, curl stub)', () => {
 });
 
 describe('release-preflight credential probes (offline, curl stub)', () => {
-  if (typeof Deno !== 'undefined') {
-    return;
-  }
-
-  it('fails in release mode when there is nothing to publish with', async () => {
+  test('fails in release mode when there is nothing to publish with', async () => {
     const fixtures = makeFixtures();
     const { code, stdout } = await runPreflight(
       { PREFLIGHT_MODE: 'release' },
@@ -239,7 +234,7 @@ describe('release-preflight credential probes (offline, curl stub)', () => {
     expect(stdout).toContain('npm has no publish path');
   });
 
-  it('passes in report mode when there is nothing to publish with', async () => {
+  test('passes in report mode when there is nothing to publish with', async () => {
     const fixtures = makeFixtures();
     const { code, stdout } = await runPreflight(
       { PREFLIGHT_MODE: 'report' },
@@ -251,7 +246,7 @@ describe('release-preflight credential probes (offline, curl stub)', () => {
     expect(stdout).toContain('Report mode');
   });
 
-  it('verifies the Docker Hub write when the registry accepts it', async () => {
+  test('verifies the Docker Hub write when the registry accepts it', async () => {
     const fixtures = makeFixtures({ postStatus: 202 });
     const { code, stdout } = await runPreflight(
       {
@@ -268,7 +263,7 @@ describe('release-preflight credential probes (offline, curl stub)', () => {
     expect(stdout).toContain('accepted a blob-upload write for acme/widget');
   });
 
-  it('fails in release mode when Docker Hub refuses the write', async () => {
+  test('fails in release mode when Docker Hub refuses the write', async () => {
     const fixtures = makeFixtures({ postStatus: 403 });
     const { code, stdout } = await runPreflight(
       {
@@ -286,7 +281,7 @@ describe('release-preflight credential probes (offline, curl stub)', () => {
     expect(stdout).toContain('refused the write for acme/widget (403)');
   });
 
-  it('never blocks a pull request on a refused credential', async () => {
+  test('never blocks a pull request on a refused credential', async () => {
     const fixtures = makeFixtures({ postStatus: 403 });
     const { code, stdout } = await runPreflight(
       {
@@ -304,7 +299,7 @@ describe('release-preflight credential probes (offline, curl stub)', () => {
     expect(stdout).toContain('refused the write for acme/widget (403)');
   });
 
-  it('treats a rate-limited probe as unknown, not as failure', async () => {
+  test('treats a rate-limited probe as unknown, not as failure', async () => {
     const fixtures = makeFixtures({ postStatus: 429 });
     const { code, stdout } = await runPreflight(
       {
@@ -321,7 +316,7 @@ describe('release-preflight credential probes (offline, curl stub)', () => {
     expect(stdout).toContain('rate-limited the write probe (429)');
   });
 
-  it('fails in release mode when npm rejects the token', async () => {
+  test('fails in release mode when npm rejects the token', async () => {
     const fixtures = makeFixtures({ whoamiStatus: 401 });
     const { code, stdout } = await runPreflight(
       {
@@ -337,7 +332,7 @@ describe('release-preflight credential probes (offline, curl stub)', () => {
     expect(stdout).toContain('npm rejected NPM_TOKEN (401 Unauthorized)');
   });
 
-  it('fails in release mode when it verified nothing', async () => {
+  test('fails in release mode when it verified nothing', async () => {
     // No OIDC URL, an unknown-answering registry (500 has not said the token
     // is broken), and Docker publishing disabled: zero verified probes.
     const fixtures = makeFixtures({ whoamiStatus: 500 });

@@ -30,13 +30,16 @@ export function missingDenoPermissions(runtime = deno) {
 const missing = missingDenoPermissions();
 
 /**
- * Fixtures write temporary trees, spawn processes and read /proc; Deno
- * allows all of that only under `deno test -A`, which is how CI runs it.
+ * CI grants Deno read access and a short list of environment variables.
+ * Some fixtures require a full local environment, including process access.
  */
 export const sandboxed =
   missing.length > 0
     ? `Deno lacks ${missing.map((name) => `--allow-${name}`).join(' ')}; run deno test -A`
     : null;
+
+/** process.execPath and CLI fixtures assume Node or Bun, even outside CI. */
+export const nodeOrBunOnly = deno ? 'fixture requires Node or Bun' : null;
 
 /** Bash fixtures need a POSIX shell, which Windows runners lack on PATH. */
 export const noPosixShell =
