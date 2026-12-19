@@ -1,6 +1,7 @@
 //! A portable, linked archive for agent conversations.
 
 mod interchange;
+mod sessions;
 pub use interchange::{decode_xml, decode_yaml, encode_xml, encode_yaml};
 
 use lino_objects_codec::{LinoValue, decode, encode};
@@ -337,6 +338,9 @@ fn normalize_claude(record: &Value) -> Option<(String, Vec<Value>)> {
 }
 
 pub fn import_jsonl(text: &str, format: &str) -> Result<Conversation, String> {
+    if sessions::SOURCES.contains(&format) {
+        return sessions::import_session(text, format);
+    }
     if format != "codex" && format != "claude" {
         return Err(format!("Unsupported source format: {format}"));
     }
@@ -500,6 +504,9 @@ fn synthetic_claude(
 }
 
 pub fn export_jsonl(graph: &Conversation, format: &str) -> Result<String, String> {
+    if sessions::SOURCES.contains(&format) || format == "original" {
+        return sessions::originals(graph, format);
+    }
     if format != "codex" && format != "claude" {
         return Err(format!("Unsupported target format: {format}"));
     }

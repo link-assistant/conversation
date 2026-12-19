@@ -1,3 +1,4 @@
+import { sources, importSession } from './sessions.js';
 import { decode, encode } from 'lino-objects-codec';
 import { TextDecoder, TextEncoder } from 'node:util';
 
@@ -395,6 +396,9 @@ function importRecords(graph, parsed, format) {
 }
 
 export function importJsonl(text, format) {
+  if (sources.includes(format)) {
+    return importSession(text, format, parseJsonl);
+  }
   if (!['codex', 'claude'].includes(format)) {
     throw new Error(`Unsupported source format: ${format}`);
   }
@@ -541,6 +545,24 @@ function exportRecords(graph, ordered, format, sessionId) {
 }
 
 export function exportJsonl(graph, format) {
+  if (sources.includes(format) || format === 'original') {
+    return records(graph)
+      .map((node) => {
+        if (format !== 'original' && node.nativeFormat !== format) {
+          throw new Error(
+            'Use portable replay to continue with a different agent'
+          );
+        }
+        if (!node.original && node.nativeFormat === 'gemini') {
+          return '';
+        }
+        if (!node.original) {
+          throw new Error('Missing original record');
+        }
+        return `${JSON.stringify(node.original)}\n`;
+      })
+      .join('');
+  }
   if (!['codex', 'claude'].includes(format)) {
     throw new Error(`Unsupported target format: ${format}`);
   }

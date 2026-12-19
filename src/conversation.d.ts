@@ -1,4 +1,12 @@
-export type AgentFormat = 'codex' | 'claude';
+export type AgentFormat =
+  | 'codex'
+  | 'claude'
+  | 'agent'
+  | 'opencode'
+  | 'gemini'
+  | 'qwen'
+  | 'antigravity'
+  | 'agy';
 export type Relation = 'contains' | 'precedes' | 'reply_to';
 export type Role = 'system' | 'developer' | 'user' | 'assistant' | 'tool';
 
@@ -56,7 +64,7 @@ export declare function importJsonl(
 ): Conversation;
 export declare function exportJsonl(
   graph: Conversation,
-  format: AgentFormat
+  format: AgentFormat | 'original'
 ): string;
 export declare function encodeLino(graph: Conversation): string;
 export declare function decodeLino(text: string): Conversation;
