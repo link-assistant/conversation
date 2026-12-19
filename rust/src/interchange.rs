@@ -5,11 +5,11 @@ use std::fmt::Write;
 
 pub fn encode_yaml(graph: &Conversation) -> Result<String, String> {
     graph.validate()?;
-    serde_yaml_ng::to_string(graph).map_err(|e| e.to_string())
+    yaml_serde::to_string(graph).map_err(|e| e.to_string())
 }
 
 pub fn decode_yaml(text: &str) -> Result<Conversation, String> {
-    let graph: Conversation = serde_yaml_ng::from_str(text).map_err(|e| e.to_string())?;
+    let graph: Conversation = yaml_serde::from_str(text).map_err(|e| e.to_string())?;
     graph.validate()?;
     Ok(graph)
 }

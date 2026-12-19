@@ -51,7 +51,7 @@ jobs:
         run: cargo test --locked --manifest-path rust/Cargo.toml
 
       - name: Check the Python SQLite adapter
-        run: python3 -W error -m py_compile rust/src/stores.py
+        run: python3 -X pycache_prefix="$RUNNER_TEMP/pycache" -W error -m py_compile rust/src/stores.py
 
       - name: Test cross-language archives
         run: npm run test:cross
